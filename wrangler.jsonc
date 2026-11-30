@@ -8,7 +8,7 @@
   },
   "routes": [
     {
-      "pattern": "19980715.xyz",
+      "pattern": "christmas-gift.19980715.xyz",
       "custom_domain": true
     }
   ],
