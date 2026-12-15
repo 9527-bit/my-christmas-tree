@@ -69,6 +69,7 @@ export class GiftService {
             sender: String(parsed.sender || '').slice(0, 24),
             message: String(parsed.message || '').slice(0, 180),
             sculptText: String(parsed.sculptText || '2026').slice(0, 12),
+            scenicStyle: String(parsed.scenicStyle || 'heritage'),
             theme: String(parsed.theme || 'champagne'),
             photos: [],
           };
@@ -81,7 +82,7 @@ export class GiftService {
     return null;
   }
 
-  async createGift({ recipient, sender, message, sculptText, theme, files = [] }) {
+  async createGift({ recipient, sender, message, sculptText, scenicStyle = 'heritage', theme, files = [] }) {
     const selectedFiles = Array.from(files)
       .filter((f) => f.type.startsWith('image/'))
       .slice(0, 6);
@@ -91,6 +92,7 @@ export class GiftService {
     form.append('sender', sender);
     form.append('message', message);
     form.append('sculptText', sculptText);
+    form.append('scenicStyle', scenicStyle);
     form.append('theme', theme);
 
     const captions = [];
@@ -130,7 +132,7 @@ export class GiftService {
     }
 
     // Stateless URL fallback (for local python http.server or static-only hosts)
-    const fallbackPayload = { recipient, sender, message, sculptText, theme };
+    const fallbackPayload = { recipient, sender, message, sculptText, scenicStyle, theme };
     const encoded = encodeBase64UrlJson(fallbackPayload);
     const fallbackUrl = `${window.location.origin}${window.location.pathname}?card=${encoded}`;
     return { ok: true, url: fallbackUrl, cloudBacked: false, photoCount: 0 };

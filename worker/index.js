@@ -8,6 +8,7 @@
  */
 
 const VALID_THEMES = new Set(['champagne', 'aurora', 'crimson', 'emerald']);
+const VALID_SCENIC_STYLES = new Set(['heritage', 'nordic', 'theatre', 'cinema']);
 const ALLOWED_MIME = new Map([
   ['image/jpeg', 'jpg'],
   ['image/webp', 'webp'],
@@ -112,6 +113,8 @@ async function handleCreateGift(request, env, ctx) {
     'Wishing you warmth, starlight, and joy this Christmas & New Year!'
   );
   const sculptText = cleanText(form.get('sculptText'), 12, recipient || '2026');
+  const rawScenic = cleanText(form.get('scenicStyle'), 16, 'heritage');
+  const scenicStyle = VALID_SCENIC_STYLES.has(rawScenic) ? rawScenic : 'heritage';
   const rawTheme = cleanText(form.get('theme'), 16, 'champagne');
   const theme = VALID_THEMES.has(rawTheme) ? rawTheme : 'champagne';
 
@@ -177,6 +180,7 @@ async function handleCreateGift(request, env, ctx) {
     sender,
     message,
     sculptText,
+    scenicStyle,
     theme,
     photos: uploadedPhotos,
     createdAt: new Date().toISOString(),
@@ -199,6 +203,7 @@ async function handleCreateGift(request, env, ctx) {
         JSON.stringify({
           message: 'gift_created',
           giftId,
+          scenicStyle,
           theme,
           photoCount: uploadedPhotos.length,
         })

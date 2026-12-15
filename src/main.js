@@ -3,7 +3,7 @@
  */
 
 import * as THREE from 'three';
-import { CONFIG, THEMES, createInitialState } from './config.js';
+import { CONFIG, SCENIC_ORDER, SCENIC_PRESETS, THEMES, createInitialState } from './config.js';
 import { initModernWebPolyfills } from './utils/polyfills.js';
 import { clampDt, damp, generateTextPositions } from './utils/math.js';
 import { exportHolidayPoster } from './utils/image.js';
@@ -122,7 +122,7 @@ const actions = {
     state.mode = 'TEXT';
     state.focusIndex = -1;
     consoleUI.syncModeButtons('TEXT');
-    consoleUI.showToast(`Sculpted 3D Text: "${clean}"`);
+    consoleUI.showToast(`已生成 3D 粒子文字：“${clean}”`);
   },
 
   focusPhoto(index) {
@@ -160,6 +160,44 @@ const actions = {
     actions.focusPhoto(base);
   },
 
+  setScenicStyle(scenicId, { preserveTheme = false, silent = false, immediate = false } = {}) {
+    const preset = SCENIC_PRESETS[scenicId];
+    if (!preset) return;
+
+    state.scenicStyle = preset.id;
+    state.settings.bloomStrength = preset.lighting.bloomStrength;
+    state.settings.ribbonGlow = preset.shaders.ribbonGlow;
+    state.settings.snowDensity = preset.shaders.snowDensity;
+    state.settings.audioReactivity = preset.shaders.audioReactivity;
+
+    if (!preserveTheme && THEMES[preset.defaultTheme]) {
+      state.theme = preset.defaultTheme;
+    }
+
+    sceneManager.applyScenicPreset(preset.id, immediate);
+    sceneManager.applyTheme(state.theme);
+    treeInstances.applyScenicPreset(preset.id, immediate);
+    treeInstances.applyTheme(state.theme);
+    shaderEffects.applyScenicPreset(preset.id, immediate);
+    shaderEffects.applyTheme(state.theme);
+    photoGallery.applyScenicPreset(preset.id);
+    photoGallery.applyTheme(state.theme);
+
+    consoleUI?.syncScenicButtons(preset.id);
+    consoleUI?.syncThemeButtons(state.theme);
+    consoleUI?.syncSlidersFromState();
+
+    if (!silent) {
+      consoleUI?.showToast(`${preset.icon} 置景方案：${preset.label}`);
+    }
+  },
+
+  cycleScenicStyle() {
+    const idx = SCENIC_ORDER.indexOf(state.scenicStyle);
+    const nextId = SCENIC_ORDER[(idx + 1) % SCENIC_ORDER.length];
+    actions.setScenicStyle(nextId);
+  },
+
   setTheme(themeId, silent = false) {
     if (!THEMES[themeId]) return;
     state.theme = themeId;
@@ -169,7 +207,7 @@ const actions = {
     photoGallery.applyTheme(themeId);
     consoleUI.syncThemeButtons(themeId);
     if (!silent) {
-      consoleUI.showToast(`Theme: ${THEMES[themeId].label}`);
+      consoleUI.showToast(`主题配色：${THEMES[themeId].label}`);
     }
   },
 
@@ -183,6 +221,7 @@ const actions = {
       sender,
       message,
       sculptText,
+      scenicStyle: state.scenicStyle,
       theme: state.theme,
       files,
     });
@@ -241,23 +280,17 @@ const actions = {
   },
 
   resetDefaults() {
-    state.settings = {
-      bloomStrength: CONFIG.defaults.bloomStrength,
-      autoSpinSpeed: CONFIG.defaults.autoSpinSpeed,
-      snowDensity: CONFIG.defaults.snowDensity,
-      ribbonGlow: CONFIG.defaults.ribbonGlow,
-      audioReactivity: CONFIG.defaults.audioReactivity,
-    };
+    state.settings.autoSpinSpeed = CONFIG.defaults.autoSpinSpeed;
     state.customText = CONFIG.defaults.customText;
     state.cameraZoomOffset = 0;
-    actions.setTheme(CONFIG.defaults.theme, true);
+    actions.setScenicStyle(CONFIG.defaults.scenicStyle, { silent: true });
     actions.setMode('TREE');
   },
 };
 
 consoleUI = new ConsoleUI({ state, actions });
 consoleUI.setStaticParticleCount(
-  treeInstances.totalCount + CONFIG.counts.dust + CONFIG.counts.snow
+  treeInstances.totalCount + CONFIG.counts.fairyLights + CONFIG.counts.dust + CONFIG.counts.snow
 );
 
 photoGallery.onCountChange = (count) => consoleUI.updatePhotoCount(count);
@@ -313,6 +346,13 @@ motionMedia?.addEventListener?.('change', (e) => {
 
   if (incomingGift) {
     state.gift.data = incomingGift;
+    if (incomingGift.scenicStyle && SCENIC_PRESETS[incomingGift.scenicStyle]) {
+      actions.setScenicStyle(incomingGift.scenicStyle, {
+        preserveTheme: Boolean(incomingGift.theme && THEMES[incomingGift.theme]),
+        silent: true,
+        immediate: true,
+      });
+    }
     if (incomingGift.theme && THEMES[incomingGift.theme]) {
       actions.setTheme(incomingGift.theme, true);
     }

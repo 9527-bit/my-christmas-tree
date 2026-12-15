@@ -3,7 +3,7 @@
  * Ceremonial Gift Unwrap Card, Poster Export Trigger, Popover Menu & Live Telemetry
  */
 
-import { THEMES } from '../config.js';
+import { SCENIC_PRESETS, THEMES } from '../config.js';
 import { closeTopLayer, isPopoverVisible } from '../utils/polyfills.js';
 
 export class ConsoleUI {
@@ -22,7 +22,12 @@ export class ConsoleUI {
       posterBtn: document.getElementById('poster-btn'),
       lightUpPill: document.getElementById('lightup-pill'),
       lightUpCount: document.getElementById('lightup-count'),
+      scenicTriggerBtn: document.getElementById('scenic-trigger-btn'),
+      scenicPopover: document.getElementById('scenic-popover'),
+      scenicPillIcon: document.getElementById('scenic-pill-icon'),
+      scenicPillName: document.getElementById('scenic-pill-name'),
       modeButtons: Array.from(document.querySelectorAll('[data-mode]')),
+      scenicButtons: Array.from(document.querySelectorAll('[data-scenic]')),
       themeButtons: Array.from(document.querySelectorAll('[data-theme]')),
       gestureBtn: document.getElementById('gesture-btn'),
       musicBtn: document.getElementById('music-control-btn'),
@@ -90,6 +95,7 @@ export class ConsoleUI {
     this.#bindGiftModal();
     this.syncSlidersFromState();
     this.syncModeButtons(state.mode);
+    this.syncScenicButtons(state.scenicStyle);
     this.syncThemeButtons(state.theme);
   }
 
@@ -98,6 +104,12 @@ export class ConsoleUI {
       const open = e.newState === 'open';
       this.el.menuBtn?.setAttribute('aria-expanded', String(open));
       this.el.menuBtn?.classList.toggle('is-active', open);
+    });
+
+    this.el.scenicPopover?.addEventListener('toggle', (e) => {
+      const open = e.newState === 'open';
+      this.el.scenicTriggerBtn?.setAttribute('aria-expanded', String(open));
+      this.el.scenicTriggerBtn?.classList.toggle('is-active', open);
     });
 
     this.el.consoleDrawer?.addEventListener('toggle', (e) => {
@@ -123,6 +135,15 @@ export class ConsoleUI {
           this.actions.sculptText(text);
         } else {
           this.actions.setMode(mode);
+        }
+      });
+    });
+
+    this.el.scenicButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.actions.setScenicStyle(btn.dataset.scenic);
+        if (window.innerWidth <= 580 && btn.closest('#scenic-popover')) {
+          closeTopLayer(this.el.scenicPopover);
         }
       });
     });
@@ -213,7 +234,7 @@ export class ConsoleUI {
     this.el.resetBtn?.addEventListener('click', () => {
       this.actions.resetDefaults();
       this.syncSlidersFromState();
-      this.showToast('Restored default luxury settings');
+      this.showToast('已恢复默认置景参数');
     });
   }
 
@@ -395,6 +416,7 @@ export class ConsoleUI {
     document.body.classList.toggle('is-ui-hidden', hidden);
     if (hidden) {
       closeTopLayer(this.el.menuPopover);
+      closeTopLayer(this.el.scenicPopover);
       closeTopLayer(this.el.consoleDrawer);
     }
     this.announce(hidden ? 'Interface hidden. Press H to restore.' : 'Interface restored.');
@@ -433,6 +455,18 @@ export class ConsoleUI {
       const isMatch = m === activeMode || (m === 'FOCUS_RANDOM' && activeMode === 'FOCUS');
       btn.setAttribute('aria-pressed', String(isMatch));
       btn.classList.toggle('is-selected', isMatch);
+    });
+  }
+
+  syncScenicButtons(activeScenicId) {
+    const preset = SCENIC_PRESETS[activeScenicId] ?? SCENIC_PRESETS.heritage;
+    if (this.el.scenicPillIcon) this.el.scenicPillIcon.textContent = preset.icon;
+    if (this.el.scenicPillName) this.el.scenicPillName.textContent = preset.label;
+
+    this.el.scenicButtons.forEach((btn) => {
+      const match = btn.dataset.scenic === preset.id;
+      btn.setAttribute('aria-pressed', String(match));
+      btn.classList.toggle('is-selected', match);
     });
   }
 
@@ -477,7 +511,7 @@ export class ConsoleUI {
 
   updatePhotoCount(count) {
     if (this.el.photoCountLabel) {
-      this.el.photoCountLabel.textContent = `${count} framed`;
+      this.el.photoCountLabel.textContent = `已挂载 ${count} 张`;
     }
     if (this.el.statPhotos) {
       this.el.statPhotos.textContent = String(count);

@@ -70,6 +70,20 @@
         <span>Global Light-Ups</span>
         <span id="lightup-count">#1,225</span>
       </button>
+
+      <button
+        type="button"
+        id="scenic-trigger-btn"
+        class="lightup-pill scenic-pill"
+        commandfor="scenic-popover"
+        command="toggle-popover"
+        aria-controls="scenic-popover"
+        aria-expanded="false"
+      >
+        <span id="scenic-pill-icon" aria-hidden="true">🕯</span>
+        <span>置景 · <strong id="scenic-pill-name">复古百货橱窗</strong></span>
+        <span class="pill-caret" aria-hidden="true">▾</span>
+      </button>
     </div>
     <div id="gift-wish-banner" class="gift-wish-banner" hidden>
       <span id="gift-wish-text"></span>
@@ -93,7 +107,7 @@
       class="fab-btn"
       commandfor="console-drawer"
       command="toggle-popover"
-      aria-label="Toggle Luxury Control Studio"
+      aria-label="打开置景参数控制台"
       aria-controls="console-drawer"
       aria-expanded="false"
     >
@@ -112,6 +126,51 @@
     >
       <span class="plus-glyph" aria-hidden="true">+</span>
     </button>
+  </div>
+
+  <!-- Quick Scenic Set Design Switcher Popover -->
+  <div id="scenic-popover" popover="auto" aria-labelledby="scenic-popover-heading">
+    <div class="scenic-popover-head">
+      <h2 id="scenic-popover-heading" class="scenic-popover-title">置景美术方案</h2>
+      <span class="kbd-hint" title="按 V 键快速轮换">V</span>
+    </div>
+    <div class="scenic-grid" role="group" aria-label="选择置景美术方案">
+      <button type="button" class="scenic-card is-selected" data-scenic="heritage" aria-pressed="true">
+        <span class="scenic-swatch" style="background: linear-gradient(135deg, #d8a648, #8c1d2c 58%, #0c3b20);" aria-hidden="true">🕯</span>
+        <span class="scenic-card-body">
+          <span class="scenic-card-title">复古百货橱窗</span>
+          <span class="scenic-card-sub">Heritage Salon</span>
+          <span class="scenic-card-desc">丝绒古铜 · 礼盒树裙 · 琥珀串灯</span>
+        </span>
+      </button>
+
+      <button type="button" class="scenic-card" data-scenic="nordic" aria-pressed="false">
+        <span class="scenic-swatch" style="background: linear-gradient(135deg, #dceef8, #3d7a96 55%, #0a2936);" aria-hidden="true">❄️</span>
+        <span class="scenic-card-body">
+          <span class="scenic-card-title">北欧极夜雪松</span>
+          <span class="scenic-card-sub">Nordic Silent Pine</span>
+          <span class="scenic-card-desc">雾凇白霜 · 清冷月光 · 静谧黑冰</span>
+        </span>
+      </button>
+
+      <button type="button" class="scenic-card" data-scenic="theatre" aria-pressed="false">
+        <span class="scenic-swatch" style="background: linear-gradient(135deg, #f3cfa4, #9c1a32 54%, #1a0810);" aria-hidden="true">🎭</span>
+        <span class="scenic-card-body">
+          <span class="scenic-card-title">剧院八音盒</span>
+          <span class="scenic-card-sub">Nutcracker Stage</span>
+          <span class="scenic-card-desc">戏剧追光 · 暗金飘带 · 音乐圆台</span>
+        </span>
+      </button>
+
+      <button type="button" class="scenic-card" data-scenic="cinema" aria-pressed="false">
+        <span class="scenic-swatch" style="background: linear-gradient(135deg, #f5d77f, #278a5c 55%, #0a1b2e);" aria-hidden="true">🎞</span>
+        <span class="scenic-card-body">
+          <span class="scenic-card-title">电影调光原版</span>
+          <span class="scenic-card-sub">Cinema Classic</span>
+          <span class="scenic-card-desc">原版全道具 · 柔化压光 · 去荧光</span>
+        </span>
+      </button>
+    </div>
   </div>
 
   <!-- Quick Action Popover Menu -->
@@ -224,6 +283,16 @@
       </div>
 
       <div class="field-group">
+        <span id="gift-scenic-label" class="field-label">Scenic Set Design (置景风格)</span>
+        <div class="gift-scenic-grid" role="group" aria-labelledby="gift-scenic-label">
+          <button type="button" class="chip-btn is-selected" data-scenic="heritage" aria-pressed="true">🕯 复古橱窗</button>
+          <button type="button" class="chip-btn" data-scenic="nordic" aria-pressed="false">❄️ 北欧雪松</button>
+          <button type="button" class="chip-btn" data-scenic="theatre" aria-pressed="false">🎭 剧院舞台</button>
+          <button type="button" class="chip-btn" data-scenic="cinema" aria-pressed="false">🎞 电影原版</button>
+        </div>
+      </div>
+
+      <div class="field-group">
         <label class="file-drop-label" for="gift-photos-input">
           <span>🖼 Attach Framed Cloud Photos</span>
           <span id="gift-photos-count" class="photo-meta-text">Up to 6 photos (optional)</span>
@@ -263,153 +332,179 @@
   </dialog>
 
   <!-- Luxury S-Key Control Studio Drawer -->
-  <aside id="console-drawer" popover="manual" aria-label="Luxury control studio">
+  <aside id="console-drawer" popover="manual" aria-label="置景参数控制台">
     <div class="drawer-header">
-      <h2 class="drawer-title">Luxury Studio</h2>
-      <button type="button" id="console-close-btn" class="drawer-close" aria-label="Close Luxury Studio">
+      <h2 class="drawer-title">置景参数控制台</h2>
+      <button type="button" id="console-close-btn" class="drawer-close" aria-label="关闭置景参数控制台">
         <span aria-hidden="true">✕</span>
       </button>
     </div>
 
-    <section class="studio-section" aria-label="Performance telemetry">
-      <h3 class="studio-section-title">Engine Telemetry</h3>
+    <section class="studio-section" aria-label="实时性能监控">
+      <h3 class="studio-section-title">性能监控</h3>
       <div class="telemetry-grid">
         <div class="telemetry-card">
           <span class="telemetry-val" id="stat-fps">--</span>
-          <span class="telemetry-lbl">FPS</span>
+          <span class="telemetry-lbl">帧率</span>
         </div>
         <div class="telemetry-card">
           <span class="telemetry-val" id="stat-calls">--</span>
-          <span class="telemetry-lbl">Calls</span>
+          <span class="telemetry-lbl">绘制批次</span>
         </div>
         <div class="telemetry-card">
           <span class="telemetry-val" id="stat-particles">--</span>
-          <span class="telemetry-lbl">Particles</span>
+          <span class="telemetry-lbl">粒子总数</span>
         </div>
         <div class="telemetry-card">
           <span class="telemetry-val" id="stat-photos">0</span>
-          <span class="telemetry-lbl">Photos</span>
+          <span class="telemetry-lbl">相框数</span>
         </div>
       </div>
     </section>
 
     <section class="studio-section">
-      <h3 class="studio-section-title">Color Theme</h3>
-      <div class="theme-grid">
-        <button type="button" class="chip-btn" data-theme="champagne" aria-pressed="true">
-          <span class="theme-dot" style="background: #ffd966;" aria-hidden="true"></span>
-          Champagne
+      <div class="slider-meta">
+        <h3 class="studio-section-title">置景美术方案</h3>
+        <span class="kbd-hint">V</span>
+      </div>
+      <div class="scenic-studio-grid" role="group" aria-label="置景美术方案选择">
+        <button type="button" class="scenic-mini-btn is-selected" data-scenic="heritage" aria-pressed="true">
+          <span class="scenic-mini-top"><span aria-hidden="true">🕯</span> 复古百货橱窗</span>
+          <span class="scenic-mini-tag">丝绒古铜 · 礼盒树裙</span>
         </button>
-        <button type="button" class="chip-btn" data-theme="aurora" aria-pressed="false">
-          <span class="theme-dot" style="background: #5ce1e6;" aria-hidden="true"></span>
-          Frost Aurora
+        <button type="button" class="scenic-mini-btn" data-scenic="nordic" aria-pressed="false">
+          <span class="scenic-mini-top"><span aria-hidden="true">❄️</span> 北欧极夜雪松</span>
+          <span class="scenic-mini-tag">雾凇白霜 · 静谧黑冰</span>
         </button>
-        <button type="button" class="chip-btn" data-theme="crimson" aria-pressed="false">
-          <span class="theme-dot" style="background: #ff4d6d;" aria-hidden="true"></span>
-          Crimson
+        <button type="button" class="scenic-mini-btn" data-scenic="theatre" aria-pressed="false">
+          <span class="scenic-mini-top"><span aria-hidden="true">🎭</span> 剧院八音盒</span>
+          <span class="scenic-mini-tag">戏剧追光 · 音乐圆台</span>
         </button>
-        <button type="button" class="chip-btn" data-theme="emerald" aria-pressed="false">
-          <span class="theme-dot" style="background: #38d39f;" aria-hidden="true"></span>
-          Emerald
+        <button type="button" class="scenic-mini-btn" data-scenic="cinema" aria-pressed="false">
+          <span class="scenic-mini-top"><span aria-hidden="true">🎞</span> 电影调光原版</span>
+          <span class="scenic-mini-tag">原版全道具 · 柔化压光</span>
         </button>
       </div>
     </section>
 
     <section class="studio-section">
-      <h3 class="studio-section-title">3D Particle Sculptor</h3>
+      <h3 class="studio-section-title">主题配色微调</h3>
+      <div class="theme-grid">
+        <button type="button" class="chip-btn" data-theme="champagne" aria-pressed="true">
+          <span class="theme-dot" style="background: #ffd966;" aria-hidden="true"></span>
+          香槟暖金
+        </button>
+        <button type="button" class="chip-btn" data-theme="aurora" aria-pressed="false">
+          <span class="theme-dot" style="background: #5ce1e6;" aria-hidden="true"></span>
+          极光冰蓝
+        </button>
+        <button type="button" class="chip-btn" data-theme="crimson" aria-pressed="false">
+          <span class="theme-dot" style="background: #ff4d6d;" aria-hidden="true"></span>
+          绯红丝绒
+        </button>
+        <button type="button" class="chip-btn" data-theme="emerald" aria-pressed="false">
+          <span class="theme-dot" style="background: #38d39f;" aria-hidden="true"></span>
+          皇家祖母绿
+        </button>
+      </div>
+    </section>
+
+    <section class="studio-section">
+      <h3 class="studio-section-title">3D 粒子造型与文字</h3>
       <div class="shape-row">
-        <button type="button" class="chip-btn" data-mode="TREE" aria-pressed="true">Tree</button>
-        <button type="button" class="chip-btn" data-mode="SCATTER" aria-pressed="false">Galaxy</button>
+        <button type="button" class="chip-btn" data-mode="TREE" aria-pressed="true">圣诞树</button>
+        <button type="button" class="chip-btn" data-mode="SCATTER" aria-pressed="false">星河</button>
         <button type="button" class="chip-btn" data-mode="NUM_1" aria-pressed="false">1</button>
         <button type="button" class="chip-btn" data-mode="NUM_2" aria-pressed="false">2</button>
         <button type="button" class="chip-btn" data-mode="NUM_3" aria-pressed="false">3</button>
       </div>
 
       <form id="text-morph-form" class="text-sculpt-form">
-        <label for="custom-text-input" class="visually-hidden">Custom 3D text sculpture</label>
+        <label for="custom-text-input" class="visually-hidden">自定义 3D 粒子文字</label>
         <input
           type="text"
           id="custom-text-input"
           class="text-sculpt-input"
           maxlength="12"
           value="2026"
-          placeholder="Type e.g. 2026, LOVE, 圣诞快乐"
+          placeholder="输入文字，如 2026、圣诞快乐"
           autocomplete="off"
         >
-        <button type="submit" class="sculpt-submit-btn">Sculpt</button>
+        <button type="submit" class="sculpt-submit-btn">生成造型</button>
       </form>
     </section>
 
     <section class="studio-section">
-      <h3 class="studio-section-title">Atmosphere &amp; Shaders</h3>
+      <h3 class="studio-section-title">灯光与氛围参数</h3>
 
       <div class="slider-row">
         <div class="slider-meta">
-          <label for="slider-bloom">Bloom Glow</label>
-          <span class="slider-val" id="val-bloom">0.48</span>
+          <label for="slider-bloom">星芒辉光强度</label>
+          <span class="slider-val" id="val-bloom">0.25</span>
         </div>
-        <input type="range" id="slider-bloom" min="0" max="1.4" step="0.02" value="0.48">
+        <input type="range" id="slider-bloom" min="0" max="1.2" step="0.02" value="0.25">
       </div>
 
       <div class="slider-row">
         <div class="slider-meta">
-          <label for="slider-ribbon">Spiral Ribbon</label>
-          <span class="slider-val" id="val-ribbon">90%</span>
+          <label for="slider-ribbon">暖串灯与飘带亮度</label>
+          <span class="slider-val" id="val-ribbon">82%</span>
         </div>
-        <input type="range" id="slider-ribbon" min="0" max="1.6" step="0.05" value="0.9">
+        <input type="range" id="slider-ribbon" min="0" max="1.5" step="0.01" value="0.82">
       </div>
 
       <div class="slider-row">
         <div class="slider-meta">
-          <label for="slider-spin">Auto Orbit</label>
-          <span class="slider-val" id="val-spin">0.28×</span>
+          <label for="slider-spin">自动旋转速度</label>
+          <span class="slider-val" id="val-spin">0.24×</span>
         </div>
-        <input type="range" id="slider-spin" min="0" max="1.2" step="0.02" value="0.28">
+        <input type="range" id="slider-spin" min="0" max="1.2" step="0.02" value="0.24">
       </div>
 
       <div class="slider-row">
         <div class="slider-meta">
-          <label for="slider-snow">Snowfall Density</label>
-          <span class="slider-val" id="val-snow">85%</span>
+          <label for="slider-snow">飘雪密度</label>
+          <span class="slider-val" id="val-snow">65%</span>
         </div>
-        <input type="range" id="slider-snow" min="0" max="1" step="0.05" value="0.85">
+        <input type="range" id="slider-snow" min="0" max="1" step="0.01" value="0.65">
       </div>
 
       <div class="slider-row">
         <div class="slider-meta">
-          <label for="slider-audio">Audio Reactivity</label>
-          <span class="slider-val" id="val-audio">85%</span>
+          <label for="slider-audio">音乐律动灵敏度</label>
+          <span class="slider-val" id="val-audio">65%</span>
         </div>
-        <input type="range" id="slider-audio" min="0" max="1.5" step="0.05" value="0.85">
+        <input type="range" id="slider-audio" min="0" max="1.5" step="0.01" value="0.65">
       </div>
     </section>
 
     <section class="studio-section">
       <div class="slider-meta">
-        <h3 class="studio-section-title">Photo Carousel</h3>
-        <span class="photo-meta-text" id="photo-count-label">0 framed</span>
+        <h3 class="studio-section-title">相框画廊控制</h3>
+        <span class="photo-meta-text" id="photo-count-label">已挂载 0 张</span>
       </div>
       <div class="photo-controls-row">
-        <button type="button" class="chip-btn" id="photo-prev-btn" aria-label="Previous photo">◀ Prev</button>
-        <button type="button" class="chip-btn" id="photo-random-btn">🎲 Focus</button>
-        <button type="button" class="chip-btn" id="photo-next-btn" aria-label="Next photo">Next ▶</button>
+        <button type="button" class="chip-btn" id="photo-prev-btn" aria-label="上一张照片">◀ 上一张</button>
+        <button type="button" class="chip-btn" id="photo-random-btn">🎲 随机特写</button>
+        <button type="button" class="chip-btn" id="photo-next-btn" aria-label="下一张照片">下一张 ▶</button>
       </div>
     </section>
 
     <section class="studio-section">
-      <h3 class="studio-section-title">Shortcuts &amp; Gestures</h3>
+      <h3 class="studio-section-title">快捷键与手势指南</h3>
       <ul class="shortcuts-list">
-        <li><span>Send Gift / Save Poster</span><span class="kbd-hint">G · P</span></li>
-        <li><span>Toggle Luxury Studio</span><span class="kbd-hint">S</span></li>
-        <li><span>Hide / Show HUD</span><span class="kbd-hint">H / 2×Tap</span></li>
-        <li><span>Pinch Zoom / Swipe Photo</span><span>2-Finger / Swipe</span></li>
-        <li><span>Cycle Photos</span><span class="kbd-hint">← / →</span></li>
-        <li><span>AI Gestures</span><span>👌 · 🖐 · ☝️✌️🤟 · ✊</span></li>
+        <li><span>轮换 4 套置景方案</span><span class="kbd-hint">V</span></li>
+        <li><span>发送礼物卡 / 导出海报</span><span class="kbd-hint">G · P</span></li>
+        <li><span>开关置景参数面板</span><span class="kbd-hint">S</span></li>
+        <li><span>隐藏 / 显示界面</span><span class="kbd-hint">H / 双击</span></li>
+        <li><span>缩放视角 / 滑动切图</span><span>双指捏合 / 左右滑</span></li>
+        <li><span>切换特写照片</span><span class="kbd-hint">← / →</span></li>
+        <li><span>AI 手势互动</span><span>👌 · 🖐 · ☝️✌️🤟 · ✊</span></li>
       </ul>
     </section>
 
     <div class="drawer-footer">
-      <button type="button" class="reset-btn" id="reset-defaults-btn">Reset to Defaults</button>
+      <button type="button" class="reset-btn" id="reset-defaults-btn">恢复默认置景参数</button>
     </div>
   </aside>
 

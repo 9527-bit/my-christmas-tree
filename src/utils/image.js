@@ -79,6 +79,23 @@ export function exportHolidayPoster({ sceneManager, titleText, subtitleText, acc
   // 1. Base 3D render
   ctx.drawImage(glCanvas, 0, 0, w, h);
 
+  // 1b. Scenic radial film/stage vignette matching active Set Design
+  const vig = sceneManager.vignetteStrength ?? 0.34;
+  if (vig > 0.02) {
+    const rad = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.48,
+      Math.min(w, h) * 0.28,
+      w * 0.5,
+      h * 0.5,
+      Math.hypot(w, h) * 0.54
+    );
+    rad.addColorStop(0, 'rgba(2, 5, 14, 0)');
+    rad.addColorStop(1, `rgba(2, 5, 14, ${Math.min(0.85, vig * 0.95).toFixed(2)})`);
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, w, h);
+  }
+
   // 2. Subtle top & bottom vignette for legible gold typography
   const topGrad = ctx.createLinearGradient(0, 0, 0, h * 0.22);
   topGrad.addColorStop(0, 'rgba(3, 7, 18, 0.72)');

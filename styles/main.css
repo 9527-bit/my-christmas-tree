@@ -17,6 +17,7 @@
 :root {
   --accent: #e2bf65;
   --accent-strong: #f7df94;
+  --stage-vignette: 0.36;
   --surface: rgba(7, 13, 25, 0.74);
   --surface-strong: rgba(7, 13, 25, 0.92);
   --border: color-mix(in srgb, var(--accent) 30%, transparent);
@@ -121,6 +122,20 @@ label.file-drop-label:has(input:focus-visible) {
   height: 100dvh;
 }
 
+#stage-main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(2, 5, 14, 0) 40%,
+    rgba(2, 5, 14, var(--stage-vignette, 0.36)) 100%
+  );
+  transition: background 0.45s ease;
+}
+
 #canvas-container {
   position: absolute;
   inset: 0;
@@ -205,6 +220,29 @@ label.file-drop-label:has(input:focus-visible) {
 #lightup-count {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.scenic-pill {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--accent) 10%, rgba(7, 13, 25, 0.74));
+  text-transform: none;
+  letter-spacing: 0.05em;
+  font-size: 0.74rem;
+}
+
+.scenic-pill strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.scenic-pill .pill-caret {
+  font-size: 0.68rem;
+  opacity: 0.78;
+  transition: transform 0.22s ease;
+}
+
+.scenic-pill[aria-expanded='true'] .pill-caret {
+  transform: rotate(180deg);
 }
 
 .gift-wish-banner {
@@ -339,6 +377,151 @@ dialog[open]:where(:not([data-closing]))::backdrop {
     background-color: rgba(2, 6, 14, 0);
     backdrop-filter: blur(0px);
   }
+}
+
+/* Scenic Set Design Gallery Popover */
+#scenic-popover {
+  position: fixed;
+  inset: auto;
+  top: calc(max(1rem, env(safe-area-inset-top)) + clamp(5.1rem, 3.6rem + 3.6vw, 6.8rem));
+  left: 50%;
+  width: min(468px, calc(100dvw - 1.5rem));
+  padding: 0.75rem;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border-strong);
+  background: rgba(6, 11, 22, 0.88);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: var(--shadow-luxury);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  transform: translateX(-50%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #scenic-popover {
+    transform: translate(-50%, -10px) scale(0.97);
+    transform-origin: top center;
+  }
+}
+
+#scenic-popover:is(:popover-open, .\:popover-open):where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translate(-50%, 0) scale(1);
+
+    @starting-style {
+      transform: translate(-50%, -10px) scale(0.97);
+    }
+  }
+}
+
+#scenic-popover:not(:is(:popover-open, .\:popover-open)) {
+  display: none;
+}
+
+.scenic-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.2rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.scenic-popover-title {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.scenic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.48rem;
+}
+
+.scenic-card {
+  min-block-size: 58px;
+  padding: 0.55rem 0.62rem;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.58rem;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.18s ease;
+}
+
+@media (hover: hover) {
+  .scenic-card:hover {
+    border-color: var(--accent-strong);
+    background: color-mix(in srgb, var(--accent) 14%, rgba(255, 255, 255, 0.04));
+  }
+}
+
+.scenic-card[aria-pressed='true'] {
+  border-color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent) 24%, rgba(12, 20, 36, 0.92));
+  box-shadow: inset 0 0 0 1px var(--accent-strong);
+}
+
+.scenic-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.scenic-card-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+}
+
+.scenic-card-title {
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.scenic-card[aria-pressed='true'] .scenic-card-title {
+  color: var(--accent-strong);
+}
+
+.scenic-card-sub {
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.scenic-card-desc {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Quick Action Menu Popover */
@@ -508,12 +691,19 @@ dialog[open]:where(:not([data-closing]))::backdrop {
   gap: 0.3rem;
 }
 
-.field-group label {
+.field-group label,
+.field-group .field-label {
   font-size: 0.73rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   font-weight: 600;
+}
+
+.gift-scenic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.42rem;
 }
 
 .luxury-input,
@@ -849,7 +1039,8 @@ dialog[open]:where(:not([data-closing]))::backdrop {
   }
 
   body:has(#console-drawer:is(:popover-open, .\:popover-open):not([data-closing])) #mode-bar,
-  body:has(#console-drawer:is(:popover-open, .\:popover-open):not([data-closing])) #status-toast {
+  body:has(#console-drawer:is(:popover-open, .\:popover-open):not([data-closing])) #status-toast,
+  body:has(#console-drawer:is(:popover-open, .\:popover-open):not([data-closing])) #scenic-popover {
     left: calc((100dvw - 332px) / 2);
   }
 
@@ -949,6 +1140,63 @@ dialog[open]:where(:not([data-closing]))::backdrop {
   font-weight: 600;
 }
 
+.scenic-studio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.44rem;
+}
+
+.scenic-mini-btn {
+  min-block-size: 46px;
+  padding: 0.44rem 0.55rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.14rem;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+@media (hover: hover) {
+  .scenic-mini-btn:hover {
+    border-color: var(--accent-strong);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+  }
+}
+
+.scenic-mini-btn[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 24%, rgba(10, 18, 32, 0.92));
+  border-color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px var(--accent-strong);
+}
+
+.scenic-mini-top {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.scenic-mini-btn[aria-pressed='true'] .scenic-mini-top {
+  color: var(--accent-strong);
+}
+
+.scenic-mini-tag {
+  font-size: 0.63rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -976,11 +1224,22 @@ dialog[open]:where(:not([data-closing]))::backdrop {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
-.chip-btn.is-selected {
+.chip-btn.is-selected,
+.chip-btn[aria-pressed='true'] {
   background: var(--accent);
   border-color: var(--accent-strong);
   color: #09111f;
   font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .chip-btn[aria-pressed='true'],
+  .mode-btn[aria-pressed='true'],
+  .scenic-card[aria-pressed='true'],
+  .scenic-mini-btn[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    border-color: Highlight;
+  }
 }
 
 .theme-dot {
@@ -993,8 +1252,13 @@ dialog[open]:where(:not([data-closing]))::backdrop {
 
 .shape-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: 1.5fr 1.25fr 0.75fr 0.75fr 0.75fr;
   gap: 0.35rem;
+}
+
+.shape-row .chip-btn {
+  padding-inline: 0.35rem;
+  white-space: nowrap;
 }
 
 .text-sculpt-form {
@@ -1280,7 +1544,8 @@ body.is-ui-hidden #restore-ui-btn:focus-visible {
     font-size: 1.05rem;
   }
 
-  .gift-row-2col {
+  .gift-row-2col,
+  .scenic-grid {
     grid-template-columns: 1fr;
   }
 }

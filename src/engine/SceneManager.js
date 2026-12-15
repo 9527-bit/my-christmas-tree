@@ -1,17 +1,26 @@
 /**
- * Three.js Scene, Camera, Lighting, Environment IBL, Post-Processing & Adaptive DPR Governor
+ * Three.js Scene, Camera, Scenic Lighting Ratios, Environment IBL,
+ * Selective Post-Processing Bloom & Adaptive DPR Governor
  */
 
 import * as THREE from 'three';
 import { EffectComposer, RenderPass, UnrealBloomPass, RoomEnvironment } from 'three-addons';
-import { CONFIG, THEMES } from '../config.js';
+import { CONFIG, SCENIC_PRESETS, THEMES } from '../config.js';
 import { damp } from '../utils/math.js';
+
+const _vec3A = new THREE.Vector3();
+const _vec3B = new THREE.Vector3();
+const _colorTmp = new THREE.Color();
 
 export class SceneManager {
   constructor(container) {
     this.container = container;
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(THEMES.champagne.fog, 0.0115);
+
+    this.currentThemeId = CONFIG.defaults.theme;
+    this.currentScenicId = CONFIG.defaults.scenicStyle;
+    this.vignetteStrength = SCENIC_PRESETS[this.currentScenicId].lighting.vignette;
 
     this.camera = new THREE.PerspectiveCamera(
       CONFIG.camera.fov,
@@ -35,14 +44,14 @@ export class SceneManager {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(this.maxDeviceDpr * this.dprScale);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = SCENIC_PRESETS[this.currentScenicId].lighting.exposure;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = false;
     container.appendChild(this.renderer.domElement);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
-    this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+    this.envRenderTarget = pmrem.fromScene(roomEnv, 0.045);
     this.scene.environment = this.envRenderTarget.texture;
     roomEnv.dispose();
     pmrem.dispose();
@@ -60,6 +69,8 @@ export class SceneManager {
     this.onDprScaleChange = null;
     this.#setupLights();
     this.#setupPostProcessing();
+    this.applyScenicPreset(this.currentScenicId, true);
+    this.applyTheme(this.currentThemeId);
   }
 
   #computeBaseZ() {
@@ -70,49 +81,115 @@ export class SceneManager {
   }
 
   #setupLights() {
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+    const L = SCENIC_PRESETS[this.currentScenicId].lighting;
+
+    this.ambientLight = new THREE.AmbientLight(0xffffff, L.ambient);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xffeec8, 0x0b1a2e, 0.6);
+    this.hemiLight = new THREE.HemisphereLight(0xffeec8, 0x081322, L.hemi);
     this.scene.add(this.hemiLight);
 
-    this.innerLight = new THREE.PointLight(THEMES.champagne.innerLight, 3.2, 26, 1.5);
-    this.innerLight.position.set(0, 3.5, 0);
+    this.innerLight = new THREE.PointLight(THEMES.champagne.innerLight, L.innerIntensity, L.innerDistance, 1.6);
+    this.innerLight.position.set(0, 2.8, 0);
     this.mainGroup.add(this.innerLight);
 
-    this.spotPrimary = new THREE.SpotLight(THEMES.champagne.spotPrimary, 650, 140, 0.55, 0.65, 1.5);
-    this.spotPrimary.position.set(28, 38, 36);
-    this.scene.add(this.spotPrimary);
+    this.spotPrimary = new THREE.SpotLight(
+      THEMES.champagne.spotPrimary,
+      L.spotPrimaryIntensity,
+      150,
+      L.spotPrimaryAngle,
+      L.spotPrimaryPenumbra,
+      1.5
+    );
+    this.spotPrimary.position.set(...L.spotPrimaryPos);
+    this.spotPrimary.target.position.set(0, CONFIG.tree.yOffset + 1.5, 0);
+    this.scene.add(this.spotPrimary, this.spotPrimary.target);
 
-    this.spotSecondary = new THREE.SpotLight(THEMES.champagne.spotSecondary, 420, 140, 0.6, 0.7, 1.5);
-    this.spotSecondary.position.set(-28, 22, -26);
-    this.scene.add(this.spotSecondary);
+    this.spotSecondary = new THREE.SpotLight(
+      THEMES.champagne.spotSecondary,
+      L.spotSecondaryIntensity,
+      150,
+      0.62,
+      0.75,
+      1.5
+    );
+    this.spotSecondary.position.set(...L.spotSecondaryPos);
+    this.spotSecondary.target.position.set(0, CONFIG.tree.yOffset + 0.5, 0);
+    this.scene.add(this.spotSecondary, this.spotSecondary.target);
 
-    this.fillLight = new THREE.DirectionalLight(0xfff1d6, 0.65);
+    this.fillLight = new THREE.DirectionalLight(0xfff1d6, L.fill);
     this.fillLight.position.set(0, 8, 45);
     this.scene.add(this.fillLight);
   }
 
   #setupPostProcessing() {
+    const L = SCENIC_PRESETS[this.currentScenicId].lighting;
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      CONFIG.defaults.bloomStrength,
-      0.45,
-      0.76
+      L.bloomStrength,
+      L.bloomRadius,
+      L.bloomThreshold
     );
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloomPass);
   }
 
+  applyScenicPreset(scenicId, immediate = false) {
+    const preset = SCENIC_PRESETS[scenicId] ?? SCENIC_PRESETS.heritage;
+    this.currentScenicId = preset.id;
+    const L = preset.lighting;
+    this.vignetteStrength = L.vignette;
+    document.documentElement.style.setProperty('--stage-vignette', String(L.vignette));
+
+    if (immediate) {
+      this.renderer.toneMappingExposure = L.exposure;
+      this.ambientLight.intensity = L.ambient;
+      this.hemiLight.intensity = L.hemi;
+      this.fillLight.intensity = L.fill;
+      this.innerLight.distance = L.innerDistance;
+      this.spotPrimary.intensity = L.spotPrimaryIntensity;
+      this.spotPrimary.position.set(...L.spotPrimaryPos);
+      this.spotPrimary.angle = L.spotPrimaryAngle;
+      this.spotPrimary.penumbra = L.spotPrimaryPenumbra;
+      this.spotSecondary.intensity = L.spotSecondaryIntensity;
+      this.spotSecondary.position.set(...L.spotSecondaryPos);
+      this.bloomPass.threshold = L.bloomThreshold;
+      this.bloomPass.radius = L.bloomRadius;
+    }
+
+    this.#syncLightColors();
+  }
+
   applyTheme(themeId) {
-    const theme = THEMES[themeId] ?? THEMES.champagne;
+    this.currentThemeId = THEMES[themeId] ? themeId : 'champagne';
+    this.#syncLightColors();
+  }
+
+  #syncLightColors() {
+    const theme = THEMES[this.currentThemeId] ?? THEMES.champagne;
+    const L = (SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.heritage).lighting;
+
     this.scene.fog.color.setHex(theme.fog);
-    this.innerLight.color.setHex(theme.innerLight);
-    this.spotPrimary.color.setHex(theme.spotPrimary);
-    this.spotSecondary.color.setHex(theme.spotSecondary);
     this.hemiLight.groundColor.setHex(theme.fog);
+    this.hemiLight.color.setHex(this.currentScenicId === 'nordic' ? 0xd8ebff : 0xffeec8);
+
+    if (L.innerColorOverride != null) {
+      _colorTmp.setHex(L.innerColorOverride).lerp(new THREE.Color(theme.innerLight), 0.28);
+      this.innerLight.color.copy(_colorTmp);
+    } else {
+      this.innerLight.color.setHex(theme.innerLight);
+    }
+
+    if (L.spotPrimaryColorOverride != null) {
+      _colorTmp.setHex(L.spotPrimaryColorOverride).lerp(new THREE.Color(theme.spotPrimary), 0.25);
+      this.spotPrimary.color.copy(_colorTmp);
+    } else {
+      this.spotPrimary.color.setHex(theme.spotPrimary);
+    }
+
+    this.spotSecondary.color.setHex(theme.spotSecondary);
   }
 
   getEffectivePixelRatio() {
@@ -171,19 +248,44 @@ export class SceneManager {
       }
     }
 
-    // Audio-reactive bloom (automatically calmed in FOCUS mode so photos stay razor-sharp)
+    // Smoothly transition scenic lighting rig & exposure across the 4 Set Designs
+    const preset = SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.heritage;
+    const L = preset.lighting;
+    const lightRate = 3.6;
+
+    this.renderer.toneMappingExposure = damp(this.renderer.toneMappingExposure, L.exposure, lightRate, dt);
+    this.ambientLight.intensity = damp(this.ambientLight.intensity, L.ambient, lightRate, dt);
+    this.hemiLight.intensity = damp(this.hemiLight.intensity, L.hemi, lightRate, dt);
+    this.fillLight.intensity = damp(this.fillLight.intensity, L.fill, lightRate, dt);
+    this.innerLight.distance = damp(this.innerLight.distance, L.innerDistance, lightRate, dt);
+
+    this.spotPrimary.intensity = damp(this.spotPrimary.intensity, L.spotPrimaryIntensity, lightRate, dt);
+    this.spotPrimary.angle = damp(this.spotPrimary.angle, L.spotPrimaryAngle, lightRate, dt);
+    this.spotPrimary.penumbra = damp(this.spotPrimary.penumbra, L.spotPrimaryPenumbra, lightRate, dt);
+    _vec3A.set(L.spotPrimaryPos[0], L.spotPrimaryPos[1], L.spotPrimaryPos[2]);
+    this.spotPrimary.position.lerp(_vec3A, 1 - Math.exp(-lightRate * dt));
+
+    this.spotSecondary.intensity = damp(this.spotSecondary.intensity, L.spotSecondaryIntensity, lightRate, dt);
+    _vec3B.set(L.spotSecondaryPos[0], L.spotSecondaryPos[1], L.spotSecondaryPos[2]);
+    this.spotSecondary.position.lerp(_vec3B, 1 - Math.exp(-lightRate * dt));
+
+    // Gentle candle breath vs hearth warmth + controlled audio reactivity (no harsh glare!)
     const isFocus = state.mode === 'FOCUS';
-    const audioBoost = audioEnergy * state.settings.audioReactivity;
-    this.innerLight.intensity = 2.8 + Math.sin(elapsedTime * 2.2) * 0.45 + audioBoost * 3.5;
+    const audioBoost = Math.min(1.15, audioEnergy * state.settings.audioReactivity);
+    const breath = L.candleFlicker
+      ? Math.sin(elapsedTime * 2.3) * 0.16 + Math.sin(elapsedTime * 5.7 + 1.1) * 0.07
+      : Math.sin(elapsedTime * 1.9) * 0.24;
+
+    this.innerLight.intensity = L.innerIntensity + breath + audioBoost * L.audioInnerGain;
 
     const targetBloomStrength = isFocus
-      ? state.settings.bloomStrength * 0.5 + audioBoost * 0.25
-      : state.settings.bloomStrength + audioBoost * 0.72;
-    const targetBloomThreshold = isFocus ? 0.92 : 0.76;
+      ? state.settings.bloomStrength * 0.45 + audioBoost * 0.1
+      : state.settings.bloomStrength + audioBoost * L.audioBloomGain;
+    const targetBloomThreshold = isFocus ? Math.max(0.94, L.bloomThreshold) : L.bloomThreshold;
 
     this.bloomPass.strength = damp(this.bloomPass.strength, targetBloomStrength, 6, dt);
-    this.bloomPass.threshold = damp(this.bloomPass.threshold, targetBloomThreshold, 6, dt);
-    this.bloomPass.radius = 0.42 + audioBoost * 0.16;
+    this.bloomPass.threshold = damp(this.bloomPass.threshold, targetBloomThreshold, 5, dt);
+    this.bloomPass.radius = damp(this.bloomPass.radius, L.bloomRadius + audioBoost * 0.06, 5, dt);
   }
 
   render() {
