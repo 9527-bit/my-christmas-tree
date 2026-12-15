@@ -1,7 +1,7 @@
 /**
- * High-performance InstancedMesh Christmas Tree engine
- * Renders 2,100+ multi-part ornaments (evergreen foliage, ribboned gifts, metallic baubles,
- * clearcoat globes, faceted crystals, candy canes) in just 8 draw calls with zero per-frame allocations.
+ * High-performance InstancedMesh Christmas Tree engine (3.0 Edition)
+ * - Renders 2,100+ multi-part ornaments in 8 draw calls with zero per-frame allocations
+ * - Helical vortex swirl trajectory during mode transitions (curling starlight flight paths!)
  */
 
 import * as THREE from 'three';
@@ -9,7 +9,6 @@ import { CONFIG, THEMES } from '../config.js';
 import { damp, dampAlpha, sampleScatterPoint, sampleTreeConePoint } from '../utils/math.js';
 import { createCandyCaneTexture } from '../utils/textures.js';
 
-// Pre-allocated scratch objects (zero GC pressure inside the 60/120fps render loop)
 const _pos = new THREE.Vector3();
 const _target = new THREE.Vector3();
 const _scale = new THREE.Vector3();
@@ -27,8 +26,9 @@ export class TreeInstances {
     this.candyTexture = createCandyCaneTexture(maxAnisotropy);
     this.batches = [];
     this.totalCount = 0;
+    this.vortexImpulse = 0;
+    this.lastMode = 'TREE';
 
-    // Flat typed arrays for cache-friendly, zero-GC animation across all instances
     this.#initBatches();
     this.#initStarTopper();
     this.applyTheme(CONFIG.defaults.theme);
@@ -40,7 +40,6 @@ export class TreeInstances {
       c.foliage + c.presents + c.goldBaubles + c.accentBaubles + c.crystals + c.candyCanes;
     this.totalCount = total;
 
-    // Shared flat buffers
     this.curPos = new Float32Array(total * 3);
     this.treePos = new Float32Array(total * 3);
     this.scatterPos = new Float32Array(total * 3);
@@ -50,9 +49,8 @@ export class TreeInstances {
     this.baseScale = new Float32Array(total);
     this.curScale = new Float32Array(total);
     this.phase = new Float32Array(total);
-    this.kind = new Uint8Array(total); // 0 foliage, 1 present, 2 gold, 3 accent, 4 crystal, 5 cane
+    this.kind = new Uint8Array(total);
 
-    // Shared geometries (created ONCE, never inside loops!)
     const foliageGeo = new THREE.ConeGeometry(0.46, 0.92, 6);
     const presentBoxGeo = new THREE.BoxGeometry(0.56, 0.56, 0.56);
     const ribbonVGeo = new THREE.BoxGeometry(0.585, 0.585, 0.085);
@@ -68,7 +66,6 @@ export class TreeInstances {
     ]);
     const candyGeo = new THREE.TubeGeometry(caneCurve, 20, 0.085, 10, false);
 
-    // PBR Materials
     this.materials = {
       foliage: new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -118,7 +115,6 @@ export class TreeInstances {
       }),
     };
 
-    // Instantiate InstancedMeshes (8 draw calls total!)
     this.foliageMesh = new THREE.InstancedMesh(foliageGeo, this.materials.foliage, c.foliage);
     this.presentBodyMesh = new THREE.InstancedMesh(presentBoxGeo, this.materials.presentBody, c.presents);
     this.presentRibbonVMesh = new THREE.InstancedMesh(ribbonVGeo, this.materials.presentRibbon, c.presents);
@@ -128,7 +124,6 @@ export class TreeInstances {
     this.crystalMesh = new THREE.InstancedMesh(crystalGeo, this.materials.crystal, c.crystals);
     this.candyMesh = new THREE.InstancedMesh(candyGeo, this.materials.candy, c.candyCanes);
 
-    // Disable frustum culling on dynamic morphed instanced meshes so morphed shapes never pop out
     const allMeshes = [
       this.foliageMesh,
       this.presentBodyMesh,
@@ -144,7 +139,6 @@ export class TreeInstances {
       this.group.add(m);
     }
 
-    // Track batch slice offsets
     let offset = 0;
     const registerBatch = (kindId, count, meshes, opts) => {
       this.batches.push({ kindId, offset, count, meshes, ...opts });
@@ -188,7 +182,6 @@ export class TreeInstances {
       spinScale: 1.8,
     });
 
-    // Populate initial positions, scales & rotations
     const { height, radius } = CONFIG.tree;
     for (const batch of this.batches) {
       for (let localIdx = 0; localIdx < batch.count; localIdx++) {
@@ -201,13 +194,11 @@ export class TreeInstances {
         this.treePos[i3 + 1] = _pos.y;
         this.treePos[i3 + 2] = _pos.z;
 
-        // Start from a slightly expanded intro cloud so opening morphs elegantly into the tree
         sampleScatterPoint(_target, 10, 24);
         this.scatterPos[i3] = _target.x;
         this.scatterPos[i3 + 1] = _target.y;
         this.scatterPos[i3 + 2] = _target.z;
 
-        // Initial current position starts near tree for crisp first impression
         this.curPos[i3] = _pos.x * 1.18;
         this.curPos[i3 + 1] = _pos.y;
         this.curPos[i3 + 2] = _pos.z * 1.18;
@@ -229,7 +220,6 @@ export class TreeInstances {
       }
     }
 
-    // Store present palette variant index per present instance so theme switches update cleanly
     this.presentVariants = new Uint8Array(c.presents);
     for (let i = 0; i < c.presents; i++) {
       this.presentVariants[i] = i % 3;
@@ -240,7 +230,6 @@ export class TreeInstances {
     this.starGroup = new THREE.Group();
     this.starGroup.position.set(0, CONFIG.tree.height * 0.5 + 1.35, 0);
 
-    // Classic beveled 5-pointed star
     const starShape = new THREE.Shape();
     const spikes = 5;
     for (let i = 0; i < spikes * 2; i++) {
@@ -273,7 +262,6 @@ export class TreeInstances {
     this.starMesh.scale.setScalar(0.68);
     this.starGroup.add(this.starMesh);
 
-    // Additive radiant star halo shader quad
     const haloGeo = new THREE.PlaneGeometry(5.6, 5.6);
     this.starHaloMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -309,14 +297,25 @@ export class TreeInstances {
     });
     this.starHalo = new THREE.Mesh(haloGeo, this.starHaloMat);
     this.starGroup.add(this.starHalo);
-
     this.group.add(this.starGroup);
+  }
+
+  /**
+   * Trigger a celebratory scatter-to-tree burst (used when unwrapping a gift card!)
+   */
+  triggerUnwrapBurst() {
+    for (let i = 0; i < this.totalCount; i++) {
+      const i3 = i * 3;
+      this.curPos[i3] = this.scatterPos[i3] * 1.15;
+      this.curPos[i3 + 1] = this.scatterPos[i3 + 1];
+      this.curPos[i3 + 2] = this.scatterPos[i3 + 2] * 1.15;
+    }
+    this.vortexImpulse = 1.25;
   }
 
   applyTheme(themeId) {
     const theme = THEMES[themeId] ?? THEMES.champagne;
 
-    // Update foliage instance colors with natural tonal depth
     const baseFoliage = new THREE.Color(theme.foliage);
     const hiFoliage = new THREE.Color(theme.foliageHighlight);
     for (let i = 0; i < CONFIG.counts.foliage; i++) {
@@ -325,7 +324,6 @@ export class TreeInstances {
     }
     this.foliageMesh.instanceColor.needsUpdate = true;
 
-    // Update present body & satin ribbon colors
     const bodyColors = [
       new THREE.Color(theme.foliageHighlight),
       new THREE.Color(theme.gold).multiplyScalar(0.82),
@@ -346,7 +344,6 @@ export class TreeInstances {
     this.presentRibbonVMesh.instanceColor.needsUpdate = true;
     this.presentRibbonHMesh.instanceColor.needsUpdate = true;
 
-    // Update bauble, crystal & star topper materials
     this.materials.goldBauble.color.setHex(theme.gold);
     this.materials.accentBauble.color.setHex(theme.accent);
     this.materials.crystal.color.setHex(theme.crystal);
@@ -363,15 +360,22 @@ export class TreeInstances {
     }
   }
 
-  update(dt, mode, audioEnergy, reactivity, elapsedTime, camera) {
+  update(dt, mode, audioEnergy, reactivity, elapsedTime, camera, reducedMotion = false) {
+    if (mode !== this.lastMode) {
+      this.lastMode = mode;
+      if (!reducedMotion) this.vortexImpulse = 1.05;
+    }
+    this.vortexImpulse = damp(this.vortexImpulse, 0, 2.7, dt);
+
     const isTextMode = mode === 'TEXT' || mode.startsWith('NUM_');
     const isScatter = mode === 'SCATTER' || mode === 'FOCUS';
     const moveAlpha = dampAlpha(isTextMode ? 3.8 : 2.6, dt);
     const scaleAlpha = dampAlpha(6.5, dt);
     const rotReturnAlpha = dampAlpha(2.4, dt);
     const pulse = Math.min(audioEnergy * reactivity * 0.55, 0.52);
+    const swirl = this.vortexImpulse;
 
-    // Update star topper (visible in TREE, gracefully shrinks in SCATTER/TEXT so sculpted words are clean)
+    // Star topper
     const targetStarScale = mode === 'TREE' ? 1.0 + pulse * 0.28 : 0.001;
     const nextStarS = damp(this.starGroup.scale.x, targetStarScale, 5.5, dt);
     this.starGroup.scale.setScalar(nextStarS);
@@ -380,14 +384,12 @@ export class TreeInstances {
     this.starHaloMat.uniforms.uTime.value = elapsedTime;
     this.starHaloMat.uniforms.uPulse.value = pulse;
 
-    // Update every instanced batch in a single tight allocation-free pass
     for (const batch of this.batches) {
       const { offset, count, meshes, kindId } = batch;
       for (let localIdx = 0; localIdx < count; localIdx++) {
         const i = offset + localIdx;
         const i3 = i * 3;
 
-        // 1. Target position selection
         let tx, ty, tz;
         if (isTextMode) {
           tx = this.textPos[i3];
@@ -403,15 +405,26 @@ export class TreeInstances {
           tz = this.treePos[i3 + 2];
         }
 
-        // Smooth position interpolation
-        const px = this.curPos[i3] + (tx - this.curPos[i3]) * moveAlpha;
-        const py = this.curPos[i3 + 1] + (ty - this.curPos[i3 + 1]) * moveAlpha;
-        const pz = this.curPos[i3 + 2] + (tz - this.curPos[i3 + 2]) * moveAlpha;
+        let px = this.curPos[i3] + (tx - this.curPos[i3]) * moveAlpha;
+        let py = this.curPos[i3 + 1] + (ty - this.curPos[i3 + 1]) * moveAlpha;
+        let pz = this.curPos[i3 + 2] + (tz - this.curPos[i3 + 2]) * moveAlpha;
+
+        // Tangential helical curl during mode transitions so particles spiral gracefully!
+        if (swirl > 0.01) {
+          const ang = swirl * 2.2 * dt * (1.2 + (i % 7) * 0.15);
+          const cs = Math.cos(ang);
+          const sn = Math.sin(ang);
+          const rx = px * cs - pz * sn;
+          const rz = px * sn + pz * cs;
+          px = rx;
+          pz = rz;
+          py += Math.sin(this.phase[i] + elapsedTime * 4.0) * swirl * 2.2 * dt;
+        }
+
         this.curPos[i3] = px;
         this.curPos[i3 + 1] = py;
         this.curPos[i3 + 2] = pz;
 
-        // 2. Rotation dynamics
         if (isScatter) {
           this.rot[i3] += this.spin[i3] * dt;
           this.rot[i3 + 1] += this.spin[i3 + 1] * dt;
@@ -420,39 +433,30 @@ export class TreeInstances {
           this.rot[i3] += (0 - this.rot[i3]) * rotReturnAlpha;
           this.rot[i3 + 1] += dt * 0.7;
           this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
+        } else if (kindId === 0) {
+          this.rot[i3] += (0.28 - this.rot[i3]) * rotReturnAlpha;
+          this.rot[i3 + 1] += dt * 0.15;
+          this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
         } else {
-          // TREE mode: pine cones tilt subtly outward; ornaments gently twinkle-rotate
-          if (kindId === 0) {
-            this.rot[i3] += (0.28 - this.rot[i3]) * rotReturnAlpha;
-            this.rot[i3 + 1] += dt * 0.15;
-            this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
-          } else {
-            this.rot[i3] += (0 - this.rot[i3]) * rotReturnAlpha;
-            this.rot[i3 + 1] += dt * 0.45;
-            this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
-          }
+          this.rot[i3] += (0 - this.rot[i3]) * rotReturnAlpha;
+          this.rot[i3 + 1] += dt * 0.45;
+          this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
         }
 
-        // 3. Scale dynamics (music pulse + clean readability in text mode)
         let targetS = this.baseScale[i];
         if (isTextMode) {
-          // Hide bulky foliage slightly and let golden baubles/crystals shine as crisp sculpted text
           targetS = kindId === 0 ? this.baseScale[i] * 0.42 : this.baseScale[i] * 0.78;
         } else if (mode === 'FOCUS') {
           targetS = this.baseScale[i] * 0.75;
         } else if (pulse > 0.04) {
           const wave = 0.75 + 0.25 * Math.sin(elapsedTime * 5.0 + this.phase[i]);
-          if (kindId === 1 || kindId === 3) {
-            targetS *= 1 + pulse * wave;
-          } else if (kindId === 2 || kindId === 4) {
-            targetS *= 1 + pulse * 0.65 * wave;
-          }
+          if (kindId === 1 || kindId === 3) targetS *= 1 + pulse * wave;
+          else if (kindId === 2 || kindId === 4) targetS *= 1 + pulse * 0.65 * wave;
         }
 
         const nextS = this.curScale[i] + (targetS - this.curScale[i]) * scaleAlpha;
         this.curScale[i] = nextS;
 
-        // 4. Compose Matrix4 directly (no allocations!)
         _pos.set(px, py, pz);
         _euler.set(this.rot[i3], this.rot[i3 + 1], this.rot[i3 + 2]);
         _quat.setFromEuler(_euler);

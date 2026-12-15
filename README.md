@@ -1,33 +1,36 @@
-# 🎄 Grand Luxury Tree 2.0 — Christmas Edition
+# 🎄 Grand Luxury Tree 3.0 — Holiday Gift Edition
 
-A zero-build, modular WebGL 3D interactive Christmas tree combining **Three.js `InstancedMesh`**, **custom GLSL shaders**, **audio-reactive bloom**, **3D photo gallery**, and **MediaPipe AI hand gesture tracking**.
+Live at **[https://christmas-gift.19980715.xyz](https://christmas-gift.19980715.xyz)**
 
----
-
-## ✨ What's New in 2.0 (2026 Refactor)
-
-- **⚡ 300× Fewer Draw Calls (`InstancedMesh` Engine):** Replaced 5,300+ individual ornament/dust meshes with 8 shared `InstancedMesh` batches (2,100+ ornaments including evergreen foliage, ribboned gifts, metallic baubles, faceted crystals, and candy canes) + zero-GC animation loop and `dt`-independent exponential damping.
-- **🌌 Custom GLSL Shader Suite:**
-  - **Midnight Aurora & Starfield Sky Dome**
-  - **Luminous Golden Spiral Light Ribbon** with audio-reactive energy pulses
-  - **GPU-Morphed Fairy Stardust Field (2,600 particles)** — seamlessly morphs across Tree, Galaxy, Numbers, and Custom Text (fixes the 2025 origin-collapse bug)
-  - **GPU Volumetric Bokeh Snowfall (1,400 flakes)** — 100% frame-rate-independent across 60Hz/120Hz displays
-- **🎛️ Luxury Studio Console (`S` Key):** Live engine telemetry (FPS / Draw Calls / Particles / Photos), 4 luxury color themes (*Champagne*, *Frost Aurora*, *Crimson Velvet*, *Emerald Royal*), **Custom 3D Text Sculptor** (type any text such as `2026`, `LOVE`, or `圣诞快乐`), real-time shader sliders, and photo carousel controls.
-- **🖐️ Upgraded AI Hand Gestures:** Live 21-point golden hand skeleton overlay, multi-frame gesture stabilization (no flickering), and clear loading/error status feedback.
-- **🖼️ Smarter 3D Photo Wall:** Wide framing ring around sculpted text/numbers, graceful offline holiday card fallbacks, folder/multi-file upload with automatic `ObjectURL` cleanup.
-- **🌐 Modern Web Standards:** Native `[popover]` + Invoker Commands (`commandfor`/`command`) with conditional polyfills, `@starting-style` top-layer transitions, `dvw`/`dvh` viewport units, keyboard focus management, and `prefers-reduced-motion` support.
+A zero-build, full-stack Cloudflare Workers + WebGL 3D interactive Christmas gift experience combining **Three.js `InstancedMesh`**, **5 custom GLSL shaders**, **Cloudflare R2 + KV shareable photo gift links**, **zero-wait streaming audio**, and **100% same-origin MediaPipe AI hand gestures**.
 
 ---
 
-## 🚀 Quick Start
+## ✨ What's New in 3.0 (2026 Holiday Upgrade)
 
-Because the app uses native ES Modules (`src/`) and loads `./bgm.mp3`, serve it over any local HTTP server (no `npm install` or build step required):
+- **🚀 100% Same-Origin China-Fast Loading:** Self-hosted `three-bundle.min.js`, MediaPipe WASM & `hand_landmarker.task` model, `Cinzel` WOFF2 font, optimized default photos, and `_headers` immutable edge caching — zero `googleapis.com` / `jsdelivr.net` blocking in mainland China or restricted networks.
+- **🎁 Cloud-Backed Personalized Gift Cards (Cloudflare Workers + R2 + KV):**
+  - Click **🎁** (or press `G`) to wrap a custom 3D gift tree with recipient/sender names, holiday message, sculpted 3D particle word, and up to **6 framed photos** (automatically compressed client-side via `createImageBitmap` and stored in APAC Cloudflare R2).
+  - Friends opening `?g=xxxxxxxx` receive a ceremonial wax-seal unwrap card that triggers BGM, increments the **Global Tree Light-Up Counter**, bursts particles into a tree, and morphs into their sculpted name.
+- **🎵 Zero-Wait Streaming BGM & VRAM Protection:** Streaming `<audio>` + `MediaElementAudioSourceNode` starts playback immediately from the first buffered chunk; local folder photo imports auto-downsample 12MP+ photos to `1024px` to save ~90% mobile VRAM.
+- **📱 Mobile Pinch-to-Zoom, Focus Swipe & Poster Export:** Two-finger pinch zoom, horizontal swipe in Focus mode to cycle Polaroid-captioned photos, subtle gyroscope/pointer parallax, high-res **Save Poster Card (`P`)**, and Open Graph social preview card.
+- **❄️ Ice Mirror Pedestal, Helical Vortex Morphing & Adaptive DPR:** Added a crystalline frozen-lake reflection shader beneath the tree, helical vortex swirl trajectories during mode transitions, and an automatic FPS governor that adjusts pixelRatio smoothly on low-power GPUs.
 
+---
+
+## 🚀 Local Preview & Deployment
+
+### Local Static Preview
 ```bash
 python3 -m http.server 8080
 ```
+*(In local static mode without Worker bindings, gift link creation automatically falls back to stateless `?card=...` URLs.)*
 
-Then open `http://localhost:8080` in your browser.
+### Full Cloudflare Workers Local Dev / Deploy
+```bash
+npx wrangler dev
+npx wrangler deploy
+```
 
 ---
 
@@ -35,39 +38,18 @@ Then open `http://localhost:8080` in your browser.
 
 | Input | Action |
 | :--- | :--- |
-| **Drag / Wheel** | Orbit 3D tree with smooth inertia / Zoom in & out |
-| **Click Photo** | Focus & inspect photo (click background to return) |
+| **Drag / Wheel / 2-Finger Pinch** | Orbit 3D tree with inertia / Zoom in & out |
+| **Click Photo / Swipe in Focus** | Inspect Polaroid-captioned photo / Swipe left & right to cycle |
+| **`G` / 🎁 Button** | Open Gift Card Creator (generate shareable cloud gift link) |
+| **`P`** | Export & download high-res holiday greeting poster JPG |
 | **`S`** | Toggle Luxury Studio Console |
 | **`H` / Mobile Double-Tap** | Hide or restore all HUD overlays |
-| **`Space`** | Toggle Tree ↔ Scatter Galaxy |
-| **`1` / `2` / `3`** | Sculpt 3D numerals `1`, `2`, `3` |
-| **`←` / `→`** | Cycle through framed photos |
-| **👌 Pinch (AI Gesture)** | Focus a random photo |
-| **🖐 5 Fingers (AI Gesture)** | Scatter galaxy + steer rotation with palm |
-| **☝️ ✌️ 🤟 (AI Gesture)** | Sculpt shapes `1` / `2` / `3` |
-| **✊ Fist (AI Gesture)** | Gather back into Christmas Tree |
-
----
-
-## 📁 Project Structure
-
-```text
-├── index.html                  # Semantic HTML5 shell, importmap & declarative popovers
-├── styles/main.css             # Modern CSS themes, top-layer transitions & responsive HUD
-├── src/
-│   ├── main.js                 # Application orchestrator & frame-rate-independent loop
-│   ├── config.js               # Theme palettes, particle counts & default state
-│   ├── utils/                  # Polyfills, damping/text-to-3D sampler & procedural textures
-│   ├── engine/                 # SceneManager, TreeInstances, ShaderEffects, PhotoGallery
-│   ├── systems/                # AudioSystem (FFT analyser) & GestureSystem (MediaPipe)
-│   └── ui/                     # InteractionController & ConsoleUI (S-key studio)
-└── bgm.mp3                     # Default background music
-```
+| **`Space` / `1` `2` `3`** | Toggle Tree ↔ Galaxy / Sculpt numerals `1`, `2`, `3` |
+| **👌 / 🖐 / ☝️✌️🤟 / ✊ (AI)** | Focus photo / Scatter + palm orbit / Shapes 1·2·3 / Tree |
 
 ---
 
 ## 🙏 Acknowledgements & Credits
 
 - **Original Core Concept:** `wp/electronicminer`
-- **2025 Grand Luxury Edition:** `9527-bit`
-- **2026 v2.0 Refactor:** Modular `InstancedMesh` + GLSL Shader + Luxury Studio architecture
+- **Grand Luxury Edition & Domain:** `9527-bit`

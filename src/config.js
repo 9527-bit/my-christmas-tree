@@ -1,5 +1,6 @@
 /**
- * Grand Luxury Tree 2.0 — Configuration, Theme Palettes & Application State
+ * Grand Luxury Tree 3.0 — Configuration, Theme Palettes & Application State
+ * 100% Same-Origin Asset Paths for China & Global Instant Loading
  */
 
 export const THEMES = {
@@ -21,6 +22,8 @@ export const THEMES = {
     ribbonB: '#ff9d2e',
     dustA: '#fff1b8',
     dustB: '#ffd166',
+    iceCore: '#1e3f5a',
+    iceRim: '#ffd97d',
     spotPrimary: 0xffd27d,
     spotSecondary: 0x5d88ff,
     innerLight: 0xffa62b,
@@ -45,6 +48,8 @@ export const THEMES = {
     ribbonB: '#6a8cff',
     dustA: '#d9f8ff',
     dustB: '#7ee8fa',
+    iceCore: '#0d3b4f',
+    iceRim: '#7ee8fa',
     spotPrimary: 0xbde8ff,
     spotSecondary: 0x4df0d6,
     innerLight: 0x5cc8ff,
@@ -69,6 +74,8 @@ export const THEMES = {
     ribbonB: '#ff4d6d',
     dustA: '#ffe0c8',
     dustB: '#ff8fa3',
+    iceCore: '#3a1020',
+    iceRim: '#ffb399',
     spotPrimary: 0xffb38a,
     spotSecondary: 0xff477e,
     innerLight: 0xff6b6b,
@@ -93,6 +100,8 @@ export const THEMES = {
     ribbonB: '#38d39f',
     dustA: '#e8ffe5',
     dustB: '#f6d575',
+    iceCore: '#0b3824',
+    iceRim: '#74e39a',
     spotPrimary: 0xffe28a,
     spotSecondary: 0x35d497,
     innerLight: 0x74e39a,
@@ -105,7 +114,7 @@ export const CONFIG = {
   tree: {
     height: 24,
     radius: 8.6,
-    yOffset: -2.2,
+    yOffset: -2.1,
   },
   counts: {
     foliage: 720,
@@ -119,10 +128,10 @@ export const CONFIG = {
   },
   camera: {
     fov: 42,
-    desktopZ: 48,
-    portraitZ: 68,
-    minZ: 24,
-    maxZ: 88,
+    desktopZ: 53.5,
+    portraitZ: 72,
+    minZ: 22,
+    maxZ: 92,
   },
   defaults: {
     theme: 'champagne',
@@ -137,10 +146,14 @@ export const CONFIG = {
     defaultTrack: './bgm.mp3',
     defaultVolume: 0.55,
   },
+  mediapipe: {
+    wasmDir: './assets/vendor/mediapipe/wasm',
+    modelPath: './assets/models/hand_landmarker.task',
+  },
   preloadImages: [
-    'https://pub-24ef13ed93074c12ad8be2d30d7e41b2.r2.dev/E6BD8FE2-BBA4-4D8C-A78B-876437962930_1_105_c.jpeg',
-    'https://pub-24ef13ed93074c12ad8be2d30d7e41b2.r2.dev/mmexport1755001138432.jpg',
-    'https://pub-24ef13ed93074c12ad8be2d30d7e41b2.r2.dev/52FDCDCD-F528-4349-8FDA-3A9F02098D5F_1_102_o.jpeg',
+    { url: './assets/photos/default-1.jpg', caption: 'Christmas Eve' },
+    { url: './assets/photos/default-2.jpg', caption: 'Winter Starlight' },
+    { url: './assets/photos/default-3.jpg', caption: 'Warm Wishes 2026' },
   ],
 };
 
@@ -165,6 +178,10 @@ export function createInitialState() {
       velX: 0,
       velY: 0,
     },
+    tiltParallax: {
+      x: 0,
+      y: 0,
+    },
     cameraZoomOffset: 0,
     pointer: {
       active: false,
@@ -179,6 +196,10 @@ export function createInitialState() {
       x: 0,
       y: 0,
       label: 'Idle',
+    },
+    gift: {
+      data: null,
+      lightsCount: null,
     },
   };
 }

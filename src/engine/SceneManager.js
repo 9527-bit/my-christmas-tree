@@ -1,12 +1,9 @@
 /**
- * Three.js Scene, Camera, Lighting, Environment IBL & UnrealBloom Post-Processing
+ * Three.js Scene, Camera, Lighting, Environment IBL, Post-Processing & Adaptive DPR Governor
  */
 
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer, RenderPass, UnrealBloomPass, RoomEnvironment } from 'three-addons';
 import { CONFIG, THEMES } from '../config.js';
 import { damp } from '../utils/math.js';
 
@@ -18,28 +15,31 @@ export class SceneManager {
 
     this.camera = new THREE.PerspectiveCamera(
       CONFIG.camera.fov,
-      window.innerWidth / window.innerHeight,
+      window.innerWidth / Math.max(1, window.innerHeight),
       0.1,
       500
     );
     this.baseCameraZ = this.#computeBaseZ();
     this.camera.position.set(0, 2.2, this.baseCameraZ);
 
-    // Performance: disable unnecessary shadowMap on glowing particle scene
+    // Adaptive resolution scaling state (protects low-end mobile & integrated GPUs)
+    this.maxDeviceDpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dprScale = 1.0;
+    this.perfMonitor = { accum: 0, frames: 0, cooldown: 3.0 };
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.maxDeviceDpr * this.dprScale);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = false;
     container.appendChild(this.renderer.domElement);
 
-    // Environment reflection map (PMREM)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
     this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
@@ -47,7 +47,6 @@ export class SceneManager {
     roomEnv.dispose();
     pmrem.dispose();
 
-    // Primary rotatable group holding tree ornaments, ribbon, star, dust & photos
     this.mainGroup = new THREE.Group();
     this.mainGroup.position.y = CONFIG.tree.yOffset;
     this.scene.add(this.mainGroup);
@@ -58,6 +57,7 @@ export class SceneManager {
       this.sceneDrawCalls = this.renderer.info.render.calls;
     };
 
+    this.onDprScaleChange = null;
     this.#setupLights();
     this.#setupPostProcessing();
   }
@@ -115,28 +115,63 @@ export class SceneManager {
     this.hemiLight.groundColor.setHex(theme.fog);
   }
 
+  getEffectivePixelRatio() {
+    return Math.max(0.85, this.maxDeviceDpr * this.dprScale);
+  }
+
+  #applyPixelRatio() {
+    const pr = this.getEffectivePixelRatio();
+    this.renderer.setPixelRatio(pr);
+    this.composer.setPixelRatio?.(pr);
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.onDprScaleChange?.(pr);
+  }
+
   handleResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    this.maxDeviceDpr = Math.min(window.devicePixelRatio || 1, 2);
     this.baseCameraZ = this.#computeBaseZ();
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.composer.setSize(w, h);
+    this.#applyPixelRatio();
   }
 
   update(dt, state, audioEnergy, elapsedTime) {
-    // Smooth zoom target with portrait/landscape adaptation
+    // Smooth zoom + subtle mobile gyroscope / pointer parallax
     const targetZ = THREE.MathUtils.clamp(
       this.baseCameraZ + state.cameraZoomOffset,
       CONFIG.camera.minZ,
       CONFIG.camera.maxZ
     );
     this.camera.position.z = damp(this.camera.position.z, targetZ, 7, dt);
+    this.camera.position.x = damp(this.camera.position.x, state.tiltParallax.x * 1.8, 3.5, dt);
+    this.camera.position.y = damp(this.camera.position.y, 2.2 + state.tiltParallax.y * 1.1, 3.5, dt);
 
-    // Subtle breathing on inner core light & audio-reactive bloom
-    // In FOCUS mode, gently calm bloom threshold & strength so inspected photos stay crisp without glare
+    // Adaptive DPR governor: keeps low-end devices silky smooth without manual tuning
+    if (this.perfMonitor.cooldown > 0) {
+      this.perfMonitor.cooldown -= dt;
+    } else {
+      this.perfMonitor.accum += dt;
+      this.perfMonitor.frames += 1;
+      if (this.perfMonitor.accum >= 2.2) {
+        const avgFps = this.perfMonitor.frames / this.perfMonitor.accum;
+        if (avgFps < 32 && this.dprScale > 0.65) {
+          this.dprScale = Math.max(0.65, this.dprScale - 0.18);
+          this.#applyPixelRatio();
+          this.perfMonitor.cooldown = 3.0;
+        } else if (avgFps > 57 && this.dprScale < 1.0) {
+          this.dprScale = Math.min(1.0, this.dprScale + 0.12);
+          this.#applyPixelRatio();
+          this.perfMonitor.cooldown = 5.0;
+        }
+        this.perfMonitor.accum = 0;
+        this.perfMonitor.frames = 0;
+      }
+    }
+
+    // Audio-reactive bloom (automatically calmed in FOCUS mode so photos stay razor-sharp)
     const isFocus = state.mode === 'FOCUS';
     const audioBoost = audioEnergy * state.settings.audioReactivity;
     this.innerLight.intensity = 2.8 + Math.sin(elapsedTime * 2.2) * 0.45 + audioBoost * 3.5;

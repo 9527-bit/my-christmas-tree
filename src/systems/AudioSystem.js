@@ -1,94 +1,115 @@
 /**
- * Audio Playback & Frame-Rate-Independent Spectral Energy Analyser
- * - Uses Three.js Audio + AudioAnalyser (FFT 64)
- * - Auto-unlocks and plays default ./bgm.mp3 on first user interaction
- * - Supports custom audio upload with proper ObjectURL revocation
+ * Streaming Web Audio Playback & Spectral Energy Analyser (3.0 Edition)
+ * - Uses native `<audio>` streaming + `MediaElementAudioSourceNode` -> `AnalyserNode`
+ * - Plays immediately from the first buffered chunk (~80ms) instead of waiting for full MP3 download/decode
+ * - Supports custom uploaded audio files with proper ObjectURL cleanup
  */
 
-import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { damp } from '../utils/math.js';
 
 export class AudioSystem {
-  constructor(camera) {
-    this.listener = new THREE.AudioListener();
-    camera.add(this.listener);
+  constructor() {
+    this.audioEl = new Audio();
+    this.audioEl.src = CONFIG.audio.defaultTrack;
+    this.audioEl.loop = true;
+    this.audioEl.preload = 'metadata';
+    this.audioEl.volume = CONFIG.audio.defaultVolume;
+    this.audioEl.crossOrigin = 'anonymous';
 
-    this.sound = new THREE.Audio(this.listener);
-    this.loader = new THREE.AudioLoader();
-    this.analyser = new THREE.AudioAnalyser(this.sound, 64);
+    this.audioCtx = null;
+    this.analyser = null;
+    this.freqData = null;
 
     this.energy = 0;
     this.isLoading = false;
-    this.hasBuffer = false;
-    this.trackName = 'Christmas BGM';
+    this.trackName = 'bgm.mp3';
     this.customObjectUrl = null;
     this.onStateChange = null;
+
+    this.audioEl.addEventListener('playing', () => {
+      this.isLoading = false;
+      this.#notify();
+    });
+    this.audioEl.addEventListener('pause', () => {
+      this.#notify();
+    });
+    this.audioEl.addEventListener('waiting', () => {
+      this.isLoading = true;
+      this.#notify();
+    });
+    this.audioEl.addEventListener('error', () => {
+      this.isLoading = false;
+      this.#notify('Audio track unavailable');
+    });
   }
 
   get isPlaying() {
-    return Boolean(this.sound.isPlaying);
+    return !this.audioEl.paused && !this.audioEl.ended;
+  }
+
+  #ensureAnalyserGraph() {
+    if (this.audioCtx) {
+      if (this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
+      return;
+    }
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    try {
+      this.audioCtx = new AudioCtx();
+      const source = this.audioCtx.createMediaElementSource(this.audioEl);
+      this.analyser = this.audioCtx.createAnalyser();
+      this.analyser.fftSize = 128;
+      this.analyser.smoothingTimeConstant = 0.78;
+      this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+
+      source.connect(this.analyser);
+      this.analyser.connect(this.audioCtx.destination);
+    } catch {
+      // Fallback: audio still plays natively even if Web Audio graph fails
+      this.analyser = null;
+    }
   }
 
   #notify(statusText) {
     this.onStateChange?.({
       isPlaying: this.isPlaying,
       isLoading: this.isLoading,
-      hasBuffer: this.hasBuffer,
       trackName: this.trackName,
       statusText,
     });
   }
 
-  async #resumeContext() {
-    if (this.sound.context.state === 'suspended') {
-      try {
-        await this.sound.context.resume();
-      } catch {
-        // Ignore if not triggered by user gesture
-      }
+  async play() {
+    this.#ensureAnalyserGraph();
+    try {
+      await this.audioEl.play();
+      this.#notify();
+    } catch {
+      // Autoplay blocked prior to gesture
     }
   }
 
-  loadDefaultTrack(autoPlay = true) {
-    if (this.isLoading || this.hasBuffer) {
-      if (autoPlay && this.hasBuffer && !this.isPlaying) {
-        this.play();
-      }
-      return;
+  pause() {
+    this.audioEl.pause();
+    this.#notify();
+  }
+
+  async togglePlay() {
+    if (this.isPlaying) {
+      this.pause();
+    } else {
+      await this.play();
     }
-
-    this.isLoading = true;
-    this.#notify('Loading music...');
-
-    this.loader.load(
-      CONFIG.audio.defaultTrack,
-      async (buffer) => {
-        this.isLoading = false;
-        this.hasBuffer = true;
-        this.trackName = 'bgm.mp3';
-        this.sound.setBuffer(buffer);
-        this.sound.setLoop(true);
-        this.sound.setVolume(CONFIG.audio.defaultVolume);
-        if (autoPlay) {
-          await this.#resumeContext();
-          this.sound.play();
-        }
-        this.#notify();
-      },
-      undefined,
-      () => {
-        this.isLoading = false;
-        this.#notify('No default BGM found');
-      }
-    );
   }
 
   async loadCustomFile(file) {
     if (!file) return;
-    await this.#resumeContext();
-
-    if (this.sound.isPlaying) this.sound.stop();
+    this.audioEl.pause();
     if (this.customObjectUrl) {
       URL.revokeObjectURL(this.customObjectUrl);
       this.customObjectUrl = null;
@@ -96,84 +117,31 @@ export class AudioSystem {
 
     const objectUrl = URL.createObjectURL(file);
     this.customObjectUrl = objectUrl;
-    this.isLoading = true;
-    this.#notify('Loading track...');
-
-    this.loader.load(
-      objectUrl,
-      (buffer) => {
-        this.isLoading = false;
-        this.hasBuffer = true;
-        this.trackName = file.name.replace(/\.[^.]+$/, '');
-        this.sound.setBuffer(buffer);
-        this.sound.setLoop(true);
-        this.sound.setVolume(CONFIG.audio.defaultVolume);
-        this.sound.play();
-        // Decoded into AudioBuffer; safe to revoke blob URL immediately
-        URL.revokeObjectURL(objectUrl);
-        this.customObjectUrl = null;
-        this.#notify(`Playing: ${this.trackName}`);
-      },
-      undefined,
-      () => {
-        this.isLoading = false;
-        URL.revokeObjectURL(objectUrl);
-        this.customObjectUrl = null;
-        this.#notify('Failed to decode audio file');
-      }
-    );
-  }
-
-  async play() {
-    await this.#resumeContext();
-    if (!this.hasBuffer) {
-      this.loadDefaultTrack(true);
-      return;
-    }
-    if (!this.sound.isPlaying) {
-      this.sound.play();
-      this.#notify();
-    }
-  }
-
-  pause() {
-    if (this.sound.isPlaying) {
-      this.sound.pause();
-      this.#notify();
-    }
-  }
-
-  async togglePlay() {
-    if (this.isLoading) return;
-    if (!this.hasBuffer) {
-      this.loadDefaultTrack(true);
-      return;
-    }
-    if (this.sound.isPlaying) {
-      this.pause();
-    } else {
-      await this.play();
-    }
+    this.trackName = file.name.replace(/\.[^.]+$/, '');
+    this.audioEl.src = objectUrl;
+    this.audioEl.load();
+    await this.play();
+    this.#notify(`Playing: ${this.trackName}`);
   }
 
   update(dt) {
     let rawEnergy = 0;
-    if (this.sound.isPlaying) {
-      const freq = this.analyser.getFrequencyData();
-      // Weight lower-mid frequencies for punchy beat response
+    if (this.isPlaying && this.analyser && this.freqData) {
+      this.analyser.getByteFrequencyData(this.freqData);
       let sum = 0;
-      const bins = Math.min(freq.length, 16);
+      const bins = Math.min(this.freqData.length, 20);
       for (let i = 0; i < bins; i++) {
-        sum += freq[i];
+        sum += this.freqData[i];
       }
-      rawEnergy = Math.min(1.5, sum / (bins * 115));
+      rawEnergy = Math.min(1.5, sum / (bins * 118));
     }
     this.energy = damp(this.energy, rawEnergy, 11, dt);
     return this.energy;
   }
 
   dispose() {
+    this.audioEl.pause();
     if (this.customObjectUrl) URL.revokeObjectURL(this.customObjectUrl);
-    if (this.sound.isPlaying) this.sound.stop();
+    this.audioCtx?.close?.().catch(() => {});
   }
 }

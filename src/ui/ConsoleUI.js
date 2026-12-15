@@ -1,12 +1,9 @@
 /**
- * Luxury Studio Console (`S` Key Drawer), Native Popover Menu, Toast & Live Telemetry
- * - Uses native `[popover]` + Invoker Commands (`commandfor` / `command`)
- * - Graceful exit animation fallback via `closeTopLayer()` for Safari/Firefox
- * - Keeps ARIA states synchronized (`aria-expanded`, `aria-pressed`)
- * - Debounced centralized `aria-live="polite"` status announcer
+ * Luxury Studio Console (`S` Key Drawer), Gift Share Modal (`<dialog>`),
+ * Ceremonial Gift Unwrap Card, Poster Export Trigger, Popover Menu & Live Telemetry
  */
 
-import { CONFIG, THEMES } from '../config.js';
+import { THEMES } from '../config.js';
 import { closeTopLayer, isPopoverVisible } from '../utils/polyfills.js';
 
 export class ConsoleUI {
@@ -14,14 +11,17 @@ export class ConsoleUI {
     this.state = state;
     this.actions = actions;
 
-    // Cache DOM elements
     this.el = {
-      uiLayer: document.getElementById('ui-layer'),
       menuBtn: document.getElementById('menu-trigger-btn'),
       menuPopover: document.getElementById('menu-popover'),
       consoleBtn: document.getElementById('console-trigger-btn'),
       consoleDrawer: document.getElementById('console-drawer'),
       consoleCloseBtn: document.getElementById('console-close-btn'),
+      giftTriggerBtn: document.getElementById('gift-trigger-btn'),
+      menuGiftBtn: document.getElementById('menu-gift-btn'),
+      posterBtn: document.getElementById('poster-btn'),
+      lightUpPill: document.getElementById('lightup-pill'),
+      lightUpCount: document.getElementById('lightup-count'),
       modeButtons: Array.from(document.querySelectorAll('[data-mode]')),
       themeButtons: Array.from(document.querySelectorAll('[data-theme]')),
       gestureBtn: document.getElementById('gesture-btn'),
@@ -49,6 +49,28 @@ export class ConsoleUI {
       photoRandomBtn: document.getElementById('photo-random-btn'),
       photoCountLabel: document.getElementById('photo-count-label'),
       resetBtn: document.getElementById('reset-defaults-btn'),
+      // Gift Creation Modal (`<dialog>`)
+      shareDialog: document.getElementById('share-dialog'),
+      shareCloseBtn: document.getElementById('share-close-btn'),
+      giftForm: document.getElementById('gift-create-form'),
+      giftRecipient: document.getElementById('gift-recipient'),
+      giftSender: document.getElementById('gift-sender'),
+      giftWord: document.getElementById('gift-sculpt-word'),
+      giftMessage: document.getElementById('gift-message'),
+      giftPhotos: document.getElementById('gift-photos-input'),
+      giftPhotosHint: document.getElementById('gift-photos-count'),
+      giftSubmitBtn: document.getElementById('gift-submit-btn'),
+      shareResultBox: document.getElementById('share-result-box'),
+      shareUrlInput: document.getElementById('share-url-input'),
+      nativeShareBtn: document.getElementById('native-share-btn'),
+      // Ceremonial Gift Unwrap Card & Banner
+      unwrapOverlay: document.getElementById('gift-unwrap-overlay'),
+      unwrapTitle: document.getElementById('unwrap-title'),
+      unwrapMessage: document.getElementById('unwrap-message'),
+      unwrapSender: document.getElementById('unwrap-sender'),
+      unwrapBtn: document.getElementById('unwrap-open-btn'),
+      giftBanner: document.getElementById('gift-wish-banner'),
+      giftBannerText: document.getElementById('gift-wish-text'),
       // Telemetry & feedback
       statFps: document.getElementById('stat-fps'),
       statCalls: document.getElementById('stat-calls'),
@@ -63,15 +85,15 @@ export class ConsoleUI {
     this.fpsAccum = 0;
     this.fpsFrames = 0;
 
-    this.#bindPopoverSync();
+    this.#bindOverlaySync();
     this.#bindControls();
+    this.#bindGiftModal();
     this.syncSlidersFromState();
     this.syncModeButtons(state.mode);
     this.syncThemeButtons(state.theme);
   }
 
-  #bindPopoverSync() {
-    // Sync aria-expanded and active styling on native toggle events (works with invokers-polyfill too)
+  #bindOverlaySync() {
     this.el.menuPopover?.addEventListener('toggle', (e) => {
       const open = e.newState === 'open';
       this.el.menuBtn?.setAttribute('aria-expanded', String(open));
@@ -84,7 +106,6 @@ export class ConsoleUI {
       this.el.consoleBtn?.classList.toggle('is-active', open);
     });
 
-    // Explicit close button returns focus to trigger control (accessibility best practice)
     this.el.consoleCloseBtn?.addEventListener('click', async () => {
       await closeTopLayer(this.el.consoleDrawer);
       this.el.consoleBtn?.focus();
@@ -92,7 +113,6 @@ export class ConsoleUI {
   }
 
   #bindControls() {
-    // Mode switcher buttons (bottom bar & console quick pills)
     this.el.modeButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.mode;
@@ -107,14 +127,12 @@ export class ConsoleUI {
       });
     });
 
-    // Theme preset buttons
     this.el.themeButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         this.actions.setTheme(btn.dataset.theme);
       });
     });
 
-    // Popover action menu items
     this.el.gestureBtn?.addEventListener('click', () => {
       closeTopLayer(this.el.menuPopover);
       this.actions.toggleGesture();
@@ -122,6 +140,20 @@ export class ConsoleUI {
 
     this.el.musicBtn?.addEventListener('click', () => {
       this.actions.toggleMusic();
+    });
+
+    this.el.posterBtn?.addEventListener('click', () => {
+      closeTopLayer(this.el.menuPopover);
+      this.actions.savePoster();
+    });
+
+    this.el.menuGiftBtn?.addEventListener('click', () => {
+      closeTopLayer(this.el.menuPopover);
+      this.openGiftModal();
+    });
+
+    this.el.lightUpPill?.addEventListener('click', () => {
+      this.actions.triggerLightUp();
     });
 
     this.el.hideUiBtn?.addEventListener('click', () => {
@@ -133,14 +165,14 @@ export class ConsoleUI {
       this.actions.toggleUiHidden(false);
     });
 
-    // File uploads
-    const handlePhotos = (e) => {
-      const count = this.actions.addPhotoFiles(e.target.files);
+    const handlePhotos = async (e) => {
+      const files = e.target.files;
+      closeTopLayer(this.el.menuPopover);
+      const count = await this.actions.addPhotoFiles(files);
       if (count > 0) {
-        this.showToast(`Added ${count} photo${count > 1 ? 's' : ''} to the tree`);
+        this.showToast(`Added ${count} optimized photo${count > 1 ? 's' : ''}`);
       }
       e.target.value = '';
-      closeTopLayer(this.el.menuPopover);
     };
     this.el.fileInput?.addEventListener('change', handlePhotos);
     this.el.folderInput?.addEventListener('change', handlePhotos);
@@ -152,7 +184,6 @@ export class ConsoleUI {
       closeTopLayer(this.el.menuPopover);
     });
 
-    // Custom 3D Text Sculptor form
     this.el.textForm?.addEventListener('submit', (e) => {
       e.preventDefault();
       const raw = this.el.textInput?.value.trim();
@@ -160,7 +191,6 @@ export class ConsoleUI {
       this.actions.sculptText(raw);
     });
 
-    // Sliders
     const bindSlider = (input, outEl, key, formatFn) => {
       if (!input) return;
       input.addEventListener('input', () => {
@@ -176,17 +206,171 @@ export class ConsoleUI {
     bindSlider(this.el.ribbonSlider, this.el.ribbonValue, 'ribbonGlow', (v) => `${Math.round(v * 100)}%`);
     bindSlider(this.el.audioSlider, this.el.audioValue, 'audioReactivity', (v) => `${Math.round(v * 100)}%`);
 
-    // Photo carousel controls
     this.el.photoPrevBtn?.addEventListener('click', () => this.actions.cyclePhoto(-1));
     this.el.photoNextBtn?.addEventListener('click', () => this.actions.cyclePhoto(1));
     this.el.photoRandomBtn?.addEventListener('click', () => this.actions.focusRandom());
 
-    // Reset defaults
     this.el.resetBtn?.addEventListener('click', () => {
       this.actions.resetDefaults();
       this.syncSlidersFromState();
       this.showToast('Restored default luxury settings');
     });
+  }
+
+  #bindGiftModal() {
+    const dialog = this.el.shareDialog;
+    if (!dialog) return;
+
+    // Pre-fill current custom 3D word whenever dialog opens
+    this.el.giftTriggerBtn?.addEventListener('click', () => {
+      this.#prepareGiftForm();
+      if (!dialog.open) dialog.showModal();
+    });
+
+    // Reset returnValue on close (dialog best practice)
+    dialog.addEventListener('close', () => {
+      dialog.returnValue = '';
+    });
+
+    // Route native Esc cancel through smooth top-layer exit helper
+    dialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      closeTopLayer(dialog);
+    });
+
+    this.el.shareCloseBtn?.addEventListener('click', () => {
+      closeTopLayer(dialog);
+    });
+
+    this.el.giftPhotos?.addEventListener('change', () => {
+      const n = Math.min(6, this.el.giftPhotos.files?.length || 0);
+      if (this.el.giftPhotosHint) {
+        this.el.giftPhotosHint.textContent =
+          n > 0 ? `${n} photo${n > 1 ? 's' : ''} selected (auto-compressed)` : 'Up to 6 photos (optional)';
+      }
+    });
+
+    if (this.el.nativeShareBtn && !navigator.share) {
+      this.el.nativeShareBtn.hidden = true;
+    }
+    this.el.nativeShareBtn?.addEventListener('click', () => {
+      const url = this.el.shareUrlInput?.value;
+      const to = this.el.giftRecipient?.value.trim();
+      if (!url || !navigator.share) return;
+      navigator
+        .share({
+          title: to ? `A Christmas Tree Gift for ${to}` : 'Grand Luxury Christmas Tree Gift',
+          text: this.el.giftMessage?.value.trim() || 'Unwrap your 3D Christmas Tree gift!',
+          url,
+        })
+        .catch(() => {});
+    });
+
+    this.el.giftForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = this.el.giftSubmitBtn;
+      if (!btn || btn.disabled) return;
+
+      const recipient = this.el.giftRecipient?.value.trim() || '';
+      const sender = this.el.giftSender?.value.trim() || '';
+      const sculptText = this.el.giftWord?.value.trim() || recipient || this.state.customText;
+      const message =
+        this.el.giftMessage?.value.trim() ||
+        'Wishing you starlight, warmth, and magic this Christmas & New Year!';
+      const files = this.el.giftPhotos?.files || [];
+
+      btn.disabled = true;
+      const originalText = btn.textContent;
+      btn.textContent = files.length > 0 ? 'Uploading & Wrapping Gift...' : 'Wrapping Gift Link...';
+
+      try {
+        const res = await this.actions.createGiftLink({
+          recipient,
+          sender,
+          message,
+          sculptText,
+          files,
+        });
+
+        if (res.ok && res.url) {
+          if (this.el.shareUrlInput) this.el.shareUrlInput.value = res.url;
+          if (this.el.shareResultBox) this.el.shareResultBox.hidden = false;
+          this.showToast(
+            res.cloudBacked
+              ? `Gift link ready${res.photoCount ? ` (${res.photoCount} cloud photos)` : ''}!`
+              : 'Shareable link generated!'
+          );
+        } else {
+          this.showToast(res.error || 'Could not create gift link');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    });
+  }
+
+  #prepareGiftForm() {
+    if (this.el.giftWord && !this.el.giftWord.value) {
+      this.el.giftWord.value = this.state.customText;
+    }
+  }
+
+  openGiftModal() {
+    if (!this.el.shareDialog) return;
+    this.#prepareGiftForm();
+    if (!this.el.shareDialog.open) {
+      this.el.shareDialog.showModal();
+    }
+  }
+
+  showGiftUnwrapScreen(gift, onUnwrap) {
+    const overlay = this.el.unwrapOverlay;
+    if (!overlay) {
+      onUnwrap?.();
+      return;
+    }
+
+    if (this.el.unwrapTitle) {
+      this.el.unwrapTitle.textContent = gift.recipient
+        ? `For ${gift.recipient}`
+        : 'A Holiday Gift For You';
+    }
+    if (this.el.unwrapMessage) {
+      this.el.unwrapMessage.textContent =
+        gift.message || 'Wishing you starlight, warmth, and joy this Christmas!';
+    }
+    if (this.el.unwrapSender) {
+      this.el.unwrapSender.textContent = gift.sender ? `— From ${gift.sender}` : '— Merry Christmas';
+    }
+
+    overlay.hidden = false;
+    requestAnimationFrame(() => overlay.classList.add('is-visible'));
+
+    const handleOpen = () => {
+      this.el.unwrapBtn?.removeEventListener('click', handleOpen);
+      overlay.classList.remove('is-visible');
+      setTimeout(() => {
+        overlay.hidden = true;
+      }, 480);
+
+      // Keep a delicate floating wish pill visible on the main stage
+      if (this.el.giftBanner && this.el.giftBannerText) {
+        const prefix = gift.recipient ? `To ${gift.recipient}: ` : '';
+        const suffix = gift.sender ? ` — ${gift.sender}` : '';
+        this.el.giftBannerText.textContent = `${prefix}“${gift.message}”${suffix}`;
+        this.el.giftBanner.hidden = false;
+      }
+
+      onUnwrap?.();
+    };
+
+    this.el.unwrapBtn?.addEventListener('click', handleOpen);
+  }
+
+  updateLightUpCount(count) {
+    if (!count || !this.el.lightUpCount) return;
+    this.el.lightUpCount.textContent = `#${Number(count).toLocaleString()}`;
   }
 
   toggleConsole() {
@@ -268,7 +452,7 @@ export class ConsoleUI {
     const btn = this.el.musicBtn;
     if (!btn) return;
     if (isLoading) {
-      btn.textContent = '⏳ Loading Audio...';
+      btn.textContent = '⏳ Buffering Audio...';
     } else if (isPlaying) {
       btn.textContent = '⏸ Pause Music';
       btn.classList.add('is-playing');

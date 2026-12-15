@@ -1,27 +1,39 @@
 <!--
-  @Project: Grand Luxury Tree 2.0 — Christmas Edition
+  @Project: Grand Luxury Tree 3.0 — Holiday Gift Edition
   @Original Author: wp/electronicminer
   @Secondary Creation: 9527-bit
-  @Refactored: 2026 Modular InstancedMesh & Custom GLSL Edition
+  @3.0 Upgrade: Same-Origin China-Fast Engine, Cloudflare R2+KV Gift Cards, Ice Mirror & Vortex Shaders
 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Grand Luxury Tree 2.0 — Interactive 3D Christmas Experience</title>
+  <title>Grand Luxury Tree 3.0 — Interactive 3D Christmas Gift</title>
+  <meta name="description" content="Send a personalized 3D WebGL Christmas Tree with sculpted starlight words, framed memories, music-reactive shaders, and AI hand gestures.">
+  <meta name="theme-color" content="#030712">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Open Graph / WeChat / Telegram / iMessage Social Preview -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Grand Luxury Christmas Tree — 3D Starlight Gift">
+  <meta property="og:description" content="Unwrap a personalized 3D Christmas Tree with custom sculpted words, framed photos, and music-reactive holiday magic.">
+  <meta property="og:url" content="https://christmas-gift.19980715.xyz/">
+  <meta property="og:image" content="https://christmas-gift.19980715.xyz/assets/og-cover.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Grand Luxury Christmas Tree — 3D Starlight Gift">
+  <meta name="twitter:image" content="https://christmas-gift.19980715.xyz/assets/og-cover.jpg">
+
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="preload" href="./assets/fonts/cinzel-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles/main.css">
 
+  <!-- 100% Same-Origin Vendor Bundle (Zero External CDN Blocking in China & Worldwide) -->
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/+esm"
+        "three": "./assets/vendor/three-bundle.min.js",
+        "three-addons": "./assets/vendor/three-bundle.min.js",
+        "@mediapipe/tasks-vision": "./assets/vendor/mediapipe/vision_bundle.mjs"
       }
     }
   </script>
@@ -36,16 +48,45 @@
   <!-- Screen Reader Live Announcer -->
   <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
+  <!-- Ceremonial Incoming Gift Unwrap Card (shown when opened via ?g=... or ?card=...) -->
+  <div id="gift-unwrap-overlay" class="gift-unwrap-overlay" hidden>
+    <div class="unwrap-card">
+      <div class="unwrap-seal" aria-hidden="true">🎄</div>
+      <h2 id="unwrap-title" class="unwrap-title">A Holiday Gift For You</h2>
+      <p id="unwrap-message" class="unwrap-message">Wishing you starlight, warmth, and joy this Christmas!</p>
+      <p id="unwrap-sender" class="unwrap-sender">— Merry Christmas</p>
+      <button type="button" id="unwrap-open-btn" class="unwrap-btn">
+        ✨ Unwrap &amp; Light Up Tree
+      </button>
+    </div>
+  </div>
+
   <!-- Top Header Landmark -->
   <header class="hud-header">
-    <div>
-      <h1 class="brand-title">Merry Christmas</h1>
-      <p class="brand-subtitle">Grand Luxury Edition · Press S for Studio</p>
+    <h1 class="brand-title">Merry Christmas</h1>
+    <div class="header-meta-row">
+      <button type="button" id="lightup-pill" class="lightup-pill" aria-label="Light up the global Christmas tree">
+        <span aria-hidden="true">✦</span>
+        <span>Global Light-Ups</span>
+        <span id="lightup-count">#1,225</span>
+      </button>
+    </div>
+    <div id="gift-wish-banner" class="gift-wish-banner" hidden>
+      <span id="gift-wish-text"></span>
     </div>
   </header>
 
-  <!-- Floating Top-Right Action Triggers (Declarative Invoker Commands) -->
+  <!-- Floating Top-Right Action Triggers -->
   <div class="top-actions">
+    <button
+      type="button"
+      id="gift-trigger-btn"
+      class="fab-btn"
+      aria-label="Send Personalized Christmas Gift Link"
+    >
+      <span aria-hidden="true">🎁</span>
+    </button>
+
     <button
       type="button"
       id="console-trigger-btn"
@@ -75,11 +116,21 @@
 
   <!-- Quick Action Popover Menu -->
   <div id="menu-popover" popover="auto" role="region" aria-label="Quick actions">
-    <button type="button" class="menu-item" id="gesture-btn">
-      <span>📷 Enable AI Gesture</span>
+    <button type="button" class="menu-item" id="menu-gift-btn">
+      <span>🎁 Send Gift Card Link</span>
+      <span class="kbd-hint">G</span>
+    </button>
+
+    <button type="button" class="menu-item" id="poster-btn">
+      <span>📸 Save Poster Card</span>
+      <span class="kbd-hint">P</span>
     </button>
 
     <div class="menu-divider" aria-hidden="true"></div>
+
+    <button type="button" class="menu-item" id="gesture-btn">
+      <span>📷 Enable AI Gesture</span>
+    </button>
 
     <label class="menu-item" for="folder-input">
       <span>📁 Import Photo Folder</span>
@@ -110,6 +161,107 @@
     </button>
   </div>
 
+  <!-- Native Modal Dialog: Create & Share Cloud-Backed Christmas Gift Card -->
+  <dialog id="share-dialog" closedby="any" aria-labelledby="share-dialog-title">
+    <div class="drawer-header">
+      <h1 id="share-dialog-title" class="dialog-title">Wrap a 3D Gift Card</h1>
+      <button type="button" id="share-close-btn" class="drawer-close" aria-label="Close Gift Dialog">
+        <span aria-hidden="true">✕</span>
+      </button>
+    </div>
+    <p class="dialog-subtitle">
+      Customize a 3D starlight tree with your sculpted word, wish, and up to 6 framed photos to share via a private link.
+    </p>
+
+    <form id="gift-create-form" class="gift-form">
+      <div class="gift-row-2col">
+        <div class="field-group">
+          <label for="gift-recipient">To (Recipient)</label>
+          <input
+            type="text"
+            id="gift-recipient"
+            class="luxury-input"
+            maxlength="24"
+            placeholder="e.g. Alice"
+            autocomplete="off"
+            autofocus
+          >
+        </div>
+
+        <div class="field-group">
+          <label for="gift-sender">From (Your Name)</label>
+          <input
+            type="text"
+            id="gift-sender"
+            class="luxury-input"
+            maxlength="24"
+            placeholder="e.g. 9527"
+            autocomplete="off"
+          >
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="gift-sculpt-word">3D Particle Word (Revealed on Unwrap)</label>
+        <input
+          type="text"
+          id="gift-sculpt-word"
+          class="luxury-input"
+          maxlength="12"
+          placeholder="e.g. 2026, LOVE, 圣诞快乐"
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="field-group">
+        <label for="gift-message">Holiday Wish Message</label>
+        <textarea
+          id="gift-message"
+          class="luxury-textarea"
+          maxlength="180"
+          placeholder="Wishing you warmth, starlight, and joy this Christmas & New Year!"
+        >Wishing you warmth, starlight, and joy this Christmas &amp; New Year!</textarea>
+      </div>
+
+      <div class="field-group">
+        <label class="file-drop-label" for="gift-photos-input">
+          <span>🖼 Attach Framed Cloud Photos</span>
+          <span id="gift-photos-count" class="photo-meta-text">Up to 6 photos (optional)</span>
+          <input type="file" id="gift-photos-input" class="visually-hidden" multiple accept="image/*">
+        </label>
+      </div>
+
+      <button type="submit" id="gift-submit-btn" class="gift-submit-btn">
+        ✨ Create Shareable Gift Link
+      </button>
+    </form>
+
+    <div id="share-result-box" class="share-result-box" hidden>
+      <div class="share-url-row">
+        <label for="share-url-input" class="visually-hidden">Generated gift link</label>
+        <input type="text" id="share-url-input" class="share-url-field" readonly value="">
+
+        <span class="copy-wrap">
+          <button
+            type="button"
+            class="copy-button"
+            command="--copy"
+            commandfor="share-url-input"
+            aria-label="Copy gift link"
+          >
+            <span class="icon-copy" aria-hidden="true">📋 Copy</span>
+            <span class="icon-check" aria-hidden="true">✓ Copied</span>
+          </button>
+          <span class="copy-tip" role="status"></span>
+        </span>
+      </div>
+
+      <button type="button" id="native-share-btn" class="chip-btn">
+        📤 Share via System Sheet
+      </button>
+    </div>
+  </dialog>
+
   <!-- Luxury S-Key Control Studio Drawer -->
   <aside id="console-drawer" popover="manual" aria-label="Luxury control studio">
     <div class="drawer-header">
@@ -119,7 +271,6 @@
       </button>
     </div>
 
-    <!-- Real-Time Rendering Telemetry -->
     <section class="studio-section" aria-label="Performance telemetry">
       <h3 class="studio-section-title">Engine Telemetry</h3>
       <div class="telemetry-grid">
@@ -142,7 +293,6 @@
       </div>
     </section>
 
-    <!-- Color Theme Presets -->
     <section class="studio-section">
       <h3 class="studio-section-title">Color Theme</h3>
       <div class="theme-grid">
@@ -165,7 +315,6 @@
       </div>
     </section>
 
-    <!-- 3D Morph Sculptor -->
     <section class="studio-section">
       <h3 class="studio-section-title">3D Particle Sculptor</h3>
       <div class="shape-row">
@@ -191,9 +340,8 @@
       </form>
     </section>
 
-    <!-- Atmosphere & Shader Tuning -->
     <section class="studio-section">
-      <h3 class="studio-section-title">Atmosphere & Shaders</h3>
+      <h3 class="studio-section-title">Atmosphere &amp; Shaders</h3>
 
       <div class="slider-row">
         <div class="slider-meta">
@@ -236,7 +384,6 @@
       </div>
     </section>
 
-    <!-- Photo Gallery Carousel -->
     <section class="studio-section">
       <div class="slider-meta">
         <h3 class="studio-section-title">Photo Carousel</h3>
@@ -249,14 +396,13 @@
       </div>
     </section>
 
-    <!-- Controls & Gesture Reference -->
     <section class="studio-section">
-      <h3 class="studio-section-title">Shortcuts & Gestures</h3>
+      <h3 class="studio-section-title">Shortcuts &amp; Gestures</h3>
       <ul class="shortcuts-list">
+        <li><span>Send Gift / Save Poster</span><span class="kbd-hint">G · P</span></li>
         <li><span>Toggle Luxury Studio</span><span class="kbd-hint">S</span></li>
         <li><span>Hide / Show HUD</span><span class="kbd-hint">H / 2×Tap</span></li>
-        <li><span>Tree / Scatter</span><span class="kbd-hint">Space</span></li>
-        <li><span>Shapes 1 / 2 / 3</span><span class="kbd-hint">1 · 2 · 3</span></li>
+        <li><span>Pinch Zoom / Swipe Photo</span><span>2-Finger / Swipe</span></li>
         <li><span>Cycle Photos</span><span class="kbd-hint">← / →</span></li>
         <li><span>AI Gestures</span><span>👌 · 🖐 · ☝️✌️🤟 · ✊</span></li>
       </ul>

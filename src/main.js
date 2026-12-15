@@ -1,17 +1,19 @@
 /**
- * Grand Luxury Tree 2.0 — Main Application Entry & Orchestrator
+ * Grand Luxury Tree 3.0 — Main Application Entry & Orchestrator
  */
 
 import * as THREE from 'three';
 import { CONFIG, THEMES, createInitialState } from './config.js';
 import { initModernWebPolyfills } from './utils/polyfills.js';
 import { clampDt, damp, generateTextPositions } from './utils/math.js';
+import { exportHolidayPoster } from './utils/image.js';
 import { SceneManager } from './engine/SceneManager.js';
 import { TreeInstances } from './engine/TreeInstances.js';
 import { ShaderEffects } from './engine/ShaderEffects.js';
 import { PhotoGallery } from './engine/PhotoGallery.js';
 import { AudioSystem } from './systems/AudioSystem.js';
 import { GestureSystem } from './systems/GestureSystem.js';
+import { GiftService } from './systems/GiftService.js';
 import { InteractionController } from './ui/InteractionController.js';
 import { ConsoleUI } from './ui/ConsoleUI.js';
 
@@ -26,9 +28,12 @@ const treeInstances = new TreeInstances(
 );
 const shaderEffects = new ShaderEffects(sceneManager.scene, sceneManager.mainGroup);
 const photoGallery = new PhotoGallery(sceneManager.mainGroup);
-const audioSystem = new AudioSystem(sceneManager.camera);
+const audioSystem = new AudioSystem();
+const giftService = new GiftService();
 
-// Cache precomputed 3D coordinates for "1", "2", "3" and custom text
+// Keep shader point sizes synchronized when adaptive DPR adjusts resolution
+sceneManager.onDprScaleChange = (pr) => shaderEffects.setPixelRatio(pr);
+
 const textCache = new Map();
 function getSculptBuffers(text) {
   const key = text.trim() || '★';
@@ -46,10 +51,8 @@ function getSculptBuffers(text) {
       depth: 2.8,
     }),
   };
-  // Keep cache bounded
   if (textCache.size > 16) {
-    const firstKey = textCache.keys().next().value;
-    textCache.delete(firstKey);
+    textCache.delete(textCache.keys().next().value);
   }
   textCache.set(key, bundle);
   return bundle;
@@ -61,10 +64,10 @@ function applySculptText(text) {
   shaderEffects.setTextTargetPositions(dust);
 }
 
-// Pre-warm initial shape targets
 applySculptText(state.customText);
 
 let firstAudioTriggered = false;
+let hasLitUpThisSession = false;
 let consoleUI;
 let gestureSystem;
 
@@ -72,7 +75,31 @@ const actions = {
   onFirstUserGesture() {
     if (!firstAudioTriggered) {
       firstAudioTriggered = true;
-      audioSystem.loadDefaultTrack(true);
+      audioSystem.play();
+    }
+    if (!hasLitUpThisSession) {
+      actions.triggerLightUp(true);
+    }
+  },
+
+  async triggerLightUp(silent = false) {
+    if (!silent) {
+      shaderEffects.triggerVortexImpulse(0.95);
+    }
+    if (hasLitUpThisSession) {
+      if (!silent && state.gift.lightsCount) {
+        consoleUI.showToast(`Tree Illuminated · Global Light-Up #${state.gift.lightsCount.toLocaleString()}`);
+      }
+      return;
+    }
+    hasLitUpThisSession = true;
+    const res = await giftService.lightUp();
+    if (res?.lights) {
+      state.gift.lightsCount = res.lights;
+      consoleUI.updateLightUpCount(res.lights);
+      if (!silent) {
+        consoleUI.showToast(`You are Global Tree Lighter #${res.lights.toLocaleString()} ✨`);
+      }
     }
   },
 
@@ -107,6 +134,10 @@ const actions = {
     state.focusIndex = ((index % count) + count) % count;
     state.mode = 'FOCUS';
     consoleUI.syncModeButtons('FOCUS');
+    const caption = photoGallery.getCaptionAt(state.focusIndex);
+    if (caption) {
+      consoleUI.showToast(`📷 ${caption}`, 1800);
+    }
   },
 
   focusRandom() {
@@ -129,7 +160,7 @@ const actions = {
     actions.focusPhoto(base);
   },
 
-  setTheme(themeId) {
+  setTheme(themeId, silent = false) {
     if (!THEMES[themeId]) return;
     state.theme = themeId;
     sceneManager.applyTheme(themeId);
@@ -137,7 +168,39 @@ const actions = {
     shaderEffects.applyTheme(themeId);
     photoGallery.applyTheme(themeId);
     consoleUI.syncThemeButtons(themeId);
-    consoleUI.showToast(`Theme: ${THEMES[themeId].label}`);
+    if (!silent) {
+      consoleUI.showToast(`Theme: ${THEMES[themeId].label}`);
+    }
+  },
+
+  openGiftModal() {
+    consoleUI.openGiftModal();
+  },
+
+  async createGiftLink({ recipient, sender, message, sculptText, files }) {
+    return giftService.createGift({
+      recipient,
+      sender,
+      message,
+      sculptText,
+      theme: state.theme,
+      files,
+    });
+  },
+
+  savePoster() {
+    const theme = THEMES[state.theme] ?? THEMES.champagne;
+    const gift = state.gift.data;
+    const titleText = gift?.recipient ? `MERRY CHRISTMAS, ${gift.recipient.toUpperCase()}` : 'MERRY CHRISTMAS';
+    const subtitleText = gift?.message || `3D Starlight Wishes · ${state.customText}`;
+
+    exportHolidayPoster({
+      sceneManager,
+      titleText,
+      subtitleText,
+      accentHex: theme.uiAccent,
+    });
+    consoleUI.showToast('Saved high-res Christmas poster card 📸');
   },
 
   toggleGesture() {
@@ -187,20 +250,17 @@ const actions = {
     };
     state.customText = CONFIG.defaults.customText;
     state.cameraZoomOffset = 0;
-    actions.setTheme(CONFIG.defaults.theme);
+    actions.setTheme(CONFIG.defaults.theme, true);
     actions.setMode('TREE');
   },
 };
 
-// Wire subsystems
 consoleUI = new ConsoleUI({ state, actions });
 consoleUI.setStaticParticleCount(
   treeInstances.totalCount + CONFIG.counts.dust + CONFIG.counts.snow
 );
 
 photoGallery.onCountChange = (count) => consoleUI.updatePhotoCount(count);
-photoGallery.preloadDefaults();
-
 audioSystem.onStateChange = (info) => consoleUI.updateMusicState(info);
 
 gestureSystem = new GestureSystem({
@@ -230,10 +290,8 @@ new InteractionController({
   actions,
 });
 
-// Listen for viewport resize & OS reduced motion updates
 window.addEventListener('resize', () => {
   sceneManager.handleResize();
-  shaderEffects.handleResize();
 });
 
 const motionMedia = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -241,16 +299,61 @@ motionMedia?.addEventListener?.('change', (e) => {
   state.reducedMotion = e.matches;
 });
 
-// Dismiss splash loader smoothly once first frame is ready
-const loader = document.getElementById('loader');
-if (loader) {
-  requestAnimationFrame(() => {
-    loader.classList.add('is-done');
-    setTimeout(() => loader.remove(), 650);
-  });
-}
+// Initialize Global Stats + Check for Incoming Shared Gift Card (`?g=...` or `?card=...`)
+(async function bootstrapGiftAndStats() {
+  const [stats, incomingGift] = await Promise.all([
+    giftService.fetchStats(),
+    giftService.resolveInitialGiftFromUrl(),
+  ]);
 
-// Frame-rate-independent main animation loop
+  if (stats?.lights) {
+    state.gift.lightsCount = stats.lights;
+    consoleUI.updateLightUpCount(stats.lights);
+  }
+
+  if (incomingGift) {
+    state.gift.data = incomingGift;
+    if (incomingGift.theme && THEMES[incomingGift.theme]) {
+      actions.setTheme(incomingGift.theme, true);
+    }
+    if (incomingGift.sculptText) {
+      state.customText = incomingGift.sculptText;
+      applySculptText(incomingGift.sculptText);
+      consoleUI.syncSlidersFromState();
+    }
+    photoGallery.loadGiftPhotos(incomingGift.photos);
+
+    // Present ceremonial gift unwrap card
+    consoleUI.showGiftUnwrapScreen(incomingGift, () => {
+      firstAudioTriggered = true;
+      audioSystem.play();
+      actions.triggerLightUp(false);
+      treeInstances.triggerUnwrapBurst();
+      shaderEffects.triggerVortexImpulse(1.3);
+
+      // Reveal their custom 3D sculpted word after a dramatic 2.4s tree entrance
+      if (incomingGift.sculptText) {
+        setTimeout(() => {
+          if (state.mode === 'TREE') {
+            actions.sculptText(incomingGift.sculptText);
+          }
+        }, 2600);
+      }
+    });
+  } else {
+    photoGallery.preloadDefaults();
+  }
+
+  const loader = document.getElementById('loader');
+  if (loader) {
+    requestAnimationFrame(() => {
+      loader.classList.add('is-done');
+      setTimeout(() => loader.remove(), 600);
+    });
+  }
+})();
+
+// Main render loop
 const clock = new THREE.Clock();
 let elapsedTime = 0;
 
@@ -261,8 +364,6 @@ function animate() {
   elapsedTime += dt;
 
   const audioEnergy = audioSystem.update(dt);
-
-  // Rotation control: AI Hand steering > Pointer drag > Inertia + Auto-spin
   const hand = gestureSystem.handState;
   const isTextMode = state.mode === 'TEXT' || state.mode.startsWith('NUM_');
 
@@ -272,7 +373,6 @@ function animate() {
     state.rotation.y = damp(state.rotation.y, targetRotY, 3.8, dt);
     state.rotation.x = damp(state.rotation.x, targetRotX, 3.8, dt);
   } else if (!state.pointer.active) {
-    // Smooth inertial coasting after pointer release
     state.rotation.y += state.rotation.velY;
     state.rotation.x = THREE.MathUtils.clamp(state.rotation.x + state.rotation.velX, -0.58, 0.58);
     const friction = Math.exp(-5.5 * dt);
@@ -281,7 +381,6 @@ function animate() {
 
     const motionScale = state.reducedMotion ? 0.15 : 1.0;
     if (isTextMode) {
-      // Gently face sculpted 3D text toward viewer with subtle breathing sway
       const targetAngle = Math.round(state.rotation.y / (Math.PI * 2)) * (Math.PI * 2);
       state.rotation.y = damp(state.rotation.y, targetAngle + Math.sin(elapsedTime * 0.7) * 0.14, 2.2, dt);
       state.rotation.x = damp(state.rotation.x, 0, 3.0, dt);
@@ -296,14 +395,14 @@ function animate() {
   sceneManager.mainGroup.rotation.y = state.rotation.y;
   sceneManager.mainGroup.rotation.x = state.rotation.x;
 
-  // Update all 3D layers
   treeInstances.update(
     dt,
     state.mode,
     audioEnergy,
     state.settings.audioReactivity,
     elapsedTime,
-    sceneManager.camera
+    sceneManager.camera,
+    state.reducedMotion
   );
   shaderEffects.update(dt, state, audioEnergy, elapsedTime);
   photoGallery.update(dt, state, sceneManager.camera);

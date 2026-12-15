@@ -1,14 +1,12 @@
 /**
- * MediaPipe AI Hand Gesture System
- * - On-demand WASM + GPU HandLandmarker loading with visible loading & error feedback
+ * MediaPipe AI Hand Gesture System (3.0 Same-Origin China-Fast Edition)
+ * - Loads WASM runtime & `hand_landmarker.task` from same-origin `./assets/` (zero Google Storage blocking!)
  * - Live mirrored 21-point golden skeleton overlay on `#webcam-preview`
- * - Multi-frame gesture stabilization (hysteresis) to prevent mode flickering
- * - Supported gestures:
- *   👌 Pinch -> Focus photo | 🖐 5 Fingers -> Scatter + Hand Orbit
- *   ☝️ / ✌️ / 🤟 -> Shapes 1 / 2 / 3 | ✊ Fist -> Tree
+ * - Multi-frame gesture hysteresis to prevent mode flickering
  */
 
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import { CONFIG } from '../config.js';
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -36,7 +34,6 @@ export class GestureSystem {
     this.lastVideoTime = -1;
     this.rafId = 0;
 
-    // Hysteresis state: require N consistent frames before firing mode change
     this.candidateAction = null;
     this.candidateFrames = 0;
     this.committedAction = null;
@@ -86,13 +83,10 @@ export class GestureSystem {
 
     try {
       if (!this.handLandmarker) {
-        const vision = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
-        );
+        const vision = await FilesetResolver.forVisionTasks(CONFIG.mediapipe.wasmDir);
         this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            modelAssetPath: CONFIG.mediapipe.modelPath,
             delegate: 'GPU',
           },
           runningMode: 'VIDEO',
@@ -121,9 +115,10 @@ export class GestureSystem {
     } catch (err) {
       this.isLoading = false;
       this.isRunning = false;
-      const reason = err?.name === 'NotAllowedError'
-        ? 'Camera permission denied'
-        : `Camera error: ${err?.message || 'Unavailable'}`;
+      const reason =
+        err?.name === 'NotAllowedError'
+          ? 'Camera permission denied'
+          : `Camera error: ${err?.message || 'Unavailable'}`;
       this.#setStatus(reason, true);
     }
   }
@@ -177,7 +172,6 @@ export class GestureSystem {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, w, h);
 
-    // Mirror X to match mirrored video preview
     ctx.save();
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
@@ -234,7 +228,6 @@ export class GestureSystem {
     this.#drawSkeleton(lm);
     this.handState.detected = true;
 
-    // Mirrored horizontal hand position [-1, 1]
     this.handState.x = -(lm[9].x - 0.5) * 2;
     this.handState.y = (lm[9].y - 0.5) * 2;
 
@@ -245,11 +238,11 @@ export class GestureSystem {
 
     const distSq = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
     const fingers = [
-      distSq(wrist, lm[4]) > distSq(wrist, lm[2]) * 1.12, // Thumb
-      distSq(wrist, lm[8]) > distSq(wrist, lm[5]) * 1.05, // Index
-      distSq(wrist, lm[12]) > distSq(wrist, lm[9]) * 1.05, // Middle
-      distSq(wrist, lm[16]) > distSq(wrist, lm[13]) * 1.05, // Ring
-      distSq(wrist, lm[20]) > distSq(wrist, lm[17]) * 1.05, // Pinky
+      distSq(wrist, lm[4]) > distSq(wrist, lm[2]) * 1.12,
+      distSq(wrist, lm[8]) > distSq(wrist, lm[5]) * 1.05,
+      distSq(wrist, lm[12]) > distSq(wrist, lm[9]) * 1.05,
+      distSq(wrist, lm[16]) > distSq(wrist, lm[13]) * 1.05,
+      distSq(wrist, lm[20]) > distSq(wrist, lm[17]) * 1.05,
     ];
 
     const totalFingers = fingers.filter(Boolean).length;
@@ -287,7 +280,6 @@ export class GestureSystem {
       this.debugEl.textContent = label;
     }
 
-    // Stabilize over consecutive frames before switching mode
     if (action === this.candidateAction) {
       this.candidateFrames++;
       if (this.candidateFrames >= this.requiredHoldFrames && action !== this.committedAction) {

@@ -7,4 +7,6 @@
 .DS_Store
 README.md
 wrangler.jsonc
+worker
+worker/
 node_modules/

@@ -1,9 +1,10 @@
 /**
- * Next-Gen Custom GLSL Shader Effects:
+ * Next-Gen Custom GLSL Shader Effects (3.0 Edition):
  * 1) Starry Midnight Aurora Sky Dome
- * 2) Luminous Golden Spiral Silk Ribbon around the Christmas Tree
- * 3) GPU-Morphed Fairy Stardust Field (supports TREE / SCATTER / NUM_1..3 / Custom TEXT!)
- * 4) GPU-Driven Volumetric Bokeh Snowfall (100% frame-rate-independent)
+ * 2) Frosted Ice Lake Mirror Pedestal beneath the Christmas Tree (NEW in 3.0!)
+ * 3) Luminous Golden Spiral Silk Ribbon around the Christmas Tree
+ * 4) GPU-Morphed Fairy Stardust Field with Helical Vortex Swirl Transitions (Upgraded in 3.0!)
+ * 5) GPU-Driven Volumetric Bokeh Snowfall (100% frame-rate-independent)
  */
 
 import * as THREE from 'three';
@@ -16,6 +17,7 @@ export class ShaderEffects {
     this.mainGroup = mainGroup;
 
     this.#createSkyDome();
+    this.#createIceMirrorBase();
     this.#createSpiralRibbon();
     this.#createStardustField();
     this.#createSnowfall();
@@ -70,16 +72,14 @@ export class ShaderEffects {
           vec3 col = mix(uColorHorizon, uColorMid, smoothstep(0.22, 0.58, h));
           col = mix(col, uColorTop, smoothstep(0.55, 0.95, h));
 
-          // Soft undulating aurora veil in upper sky
           float az = atan(d.z, d.x);
           float wave1 = sin(az * 3.0 + uTime * 0.14 + d.y * 5.0);
           float wave2 = cos(az * 5.0 - uTime * 0.11 + wave1 * 1.4);
           float curtain = smoothstep(0.05, 0.42, d.y) * smoothstep(0.88, 0.22, d.y);
           float band = smoothstep(0.15, 0.95, 0.5 + 0.5 * sin(wave1 * 1.8 + wave2));
           vec3 auroraCol = mix(uAuroraA, uAuroraB, 0.5 + 0.5 * sin(az * 2.0 + uTime * 0.1));
-          col += auroraCol * curtain * band * (0.13 + uAudio * 0.10);
+          col += auroraCol * curtain * band * (0.14 + uAudio * 0.11);
 
-          // Procedural twinkling background starfield
           vec2 starUv = vec2(az * 18.0, asin(clamp(d.y, -1.0, 1.0)) * 18.0);
           vec2 cell = floor(starUv);
           vec2 gv = fract(starUv) - 0.5;
@@ -101,7 +101,73 @@ export class ShaderEffects {
   }
 
   /* --------------------------------------------------------------------------
-   * 2. Luminous Golden Spiral Ribbon around the Tree
+   * 2. Frosted Ice Lake Mirror Pedestal beneath the Tree (NEW in 3.0)
+   *    Anchors the floating Christmas tree onto a luminous crystalline ice stage
+   * ----------------------------------------------------------------------- */
+  #createIceMirrorBase() {
+    const geo = new THREE.CircleGeometry(14.5, 64);
+    geo.rotateX(-Math.PI / 2);
+
+    this.iceMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uAudio: { value: 0 },
+        uVisibility: { value: 1.0 },
+        uCoreColor: { value: new THREE.Color(THEMES.champagne.iceCore) },
+        uRimColor: { value: new THREE.Color(THEMES.champagne.iceRim) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vLocal;
+        void main() {
+          vLocal = position.xz / 14.5;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec2 vLocal;
+        uniform float uTime;
+        uniform float uAudio;
+        uniform float uVisibility;
+        uniform vec3 uCoreColor;
+        uniform vec3 uRimColor;
+
+        void main() {
+          float r = length(vLocal);
+          if (r > 1.0 || uVisibility < 0.01) discard;
+
+          float angle = atan(vLocal.y, vLocal.x);
+
+          // Soft reflected tree-glow pool in center
+          float centerPool = exp(-r * r * 4.2) * (0.45 + uAudio * 0.35);
+
+          // Crystalline concentric frost rings + rotating starlight spokes
+          float ring1 = smoothstep(0.022, 0.0, abs(r - 0.56));
+          float ring2 = smoothstep(0.014, 0.0, abs(r - 0.78));
+          float ripple = sin(r * 26.0 - uTime * 1.8) * 0.5 + 0.5;
+          float frostShimmer = pow(ripple, 5.0) * smoothstep(0.95, 0.25, r) * 0.22;
+
+          float spokes = pow(abs(cos(angle * 6.0 + uTime * 0.25)), 12.0) * smoothstep(0.9, 0.2, r) * 0.2;
+          float outerFade = smoothstep(1.0, 0.62, r);
+
+          vec3 col = mix(uCoreColor, uRimColor, clamp(ring1 + ring2 + frostShimmer * 1.8 + spokes, 0.0, 1.0));
+          col += uRimColor * (ring1 * 0.85 + ring2 * 0.55);
+
+          float alpha = (centerPool + ring1 * 0.42 + ring2 * 0.28 + frostShimmer + spokes) * outerFade * uVisibility;
+          gl_FragColor = vec4(col * (1.0 + uAudio * 0.55), clamp(alpha, 0.0, 0.78));
+        }
+      `,
+    });
+
+    this.iceBaseMesh = new THREE.Mesh(geo, this.iceMat);
+    this.iceBaseMesh.position.y = -CONFIG.tree.height * 0.5 - 0.85;
+    this.mainGroup.add(this.iceBaseMesh);
+  }
+
+  /* --------------------------------------------------------------------------
+   * 3. Luminous Golden Spiral Ribbon around the Tree
    * ----------------------------------------------------------------------- */
   #createSpiralRibbon() {
     const points = [];
@@ -140,7 +206,6 @@ export class ShaderEffects {
         void main() {
           vUv = uv;
           vec3 pos = position;
-          // Gently expand outward as ribbon dissolves away when leaving TREE mode
           float expand = 1.0 + (1.0 - uVisibility) * 0.55;
           pos.xz *= expand;
           pos.y += sin(uv.x * 24.0 - uTime * 2.2) * 0.08;
@@ -157,16 +222,12 @@ export class ShaderEffects {
         uniform vec3 uColorB;
 
         void main() {
-          // Traveling luminous energy pulses rising along the spiral
           float flow1 = sin(vUv.x * 42.0 - uTime * 3.4) * 0.5 + 0.5;
           float flow2 = sin(vUv.x * 16.0 - uTime * 1.6 + 1.5) * 0.5 + 0.5;
           float shimmer = pow(flow1, 4.0) * 1.15 + flow2 * 0.45 + 0.22;
-
-          // Fade gracefully at bottom and top tips
           float endFade = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
-
-          // Soft cylindrical core highlight
           float core = 0.55 + 0.45 * sin(vUv.y * 3.14159);
+
           vec3 col = mix(uColorB, uColorA, clamp(flow1 + 0.2, 0.0, 1.0));
           float boost = (1.0 + uAudio * 1.45) * uGlowIntensity;
           float alpha = shimmer * endFade * core * uVisibility * 0.85;
@@ -182,8 +243,7 @@ export class ShaderEffects {
   }
 
   /* --------------------------------------------------------------------------
-   * 3. GPU-Morphed Stardust / Fairy Dust Field (1 Draw Call)
-   *    Fixes the 2025 bug where dust collapsed to (0,0,0) in Number/Text modes!
+   * 4. GPU-Morphed Stardust Field with Helical Vortex Swirl Transitions
    * ----------------------------------------------------------------------- */
   #createStardustField() {
     const count = CONFIG.counts.dust;
@@ -193,13 +253,12 @@ export class ShaderEffects {
     const posTree = new Float32Array(count * 3);
     const posScatter = new Float32Array(count * 3);
     const posText = new Float32Array(count * 3);
-    const randomAttr = new Float32Array(count * 3); // [size, phase, colorMix]
+    const randomAttr = new Float32Array(count * 3);
 
     const tmp = new THREE.Vector3();
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
 
-      // Tree halo: luminous golden mist swirling gently around the cone
       const t = Math.random();
       const y = t * (height + 2.4) - halfH - 1.2;
       const rCone = (radius + 2.6) * (1.0 - t * 0.88) + 0.8 + Math.random() * 2.4;
@@ -208,13 +267,11 @@ export class ShaderEffects {
       posTree[i3 + 1] = y;
       posTree[i3 + 2] = Math.sin(angle) * rCone;
 
-      // Scatter galaxy shell
       sampleScatterPoint(tmp, 10, 32);
       posScatter[i3] = tmp.x;
       posScatter[i3 + 1] = tmp.y;
       posScatter[i3 + 2] = tmp.z;
 
-      // Initial text positions match scatter until setTextTargetPositions() is called
       posText[i3] = tmp.x;
       posText[i3 + 1] = tmp.y;
       posText[i3 + 2] = tmp.z;
@@ -240,6 +297,7 @@ export class ShaderEffects {
         uWeightTree: { value: 1.0 },
         uWeightScatter: { value: 0.0 },
         uWeightText: { value: 0.0 },
+        uSwirlImpulse: { value: 0.0 },
         uAudio: { value: 0.0 },
         uColorA: { value: new THREE.Color(THEMES.champagne.dustA) },
         uColorB: { value: new THREE.Color(THEMES.champagne.dustB) },
@@ -254,6 +312,7 @@ export class ShaderEffects {
         uniform float uWeightTree;
         uniform float uWeightScatter;
         uniform float uWeightText;
+        uniform float uSwirlImpulse;
         uniform float uAudio;
 
         varying float vTwinkle;
@@ -262,7 +321,15 @@ export class ShaderEffects {
         void main() {
           vec3 p = position * uWeightTree + aPosScatter * uWeightScatter + aPosText * uWeightText;
 
-          // Delicate fairy-light float (subtle in text mode so lettering stays razor sharp)
+          // Helical vortex magic swirl during mode transitions!
+          if (uSwirlImpulse > 0.005) {
+            float swirlAngle = uSwirlImpulse * (1.8 + aRandom.z * 1.4);
+            float cs = cos(swirlAngle);
+            float sn = sin(swirlAngle);
+            p.xz = mat2(cs, -sn, sn, cs) * p.xz * (1.0 + uSwirlImpulse * 0.22);
+            p.y += sin(aRandom.y + uTime * 3.0) * uSwirlImpulse * 1.6;
+          }
+
           float driftAmp = mix(0.28, 0.06, uWeightText);
           p.x += sin(uTime * 1.1 + aRandom.y) * driftAmp;
           p.y += cos(uTime * 0.9 + aRandom.y * 1.3) * driftAmp;
@@ -277,7 +344,7 @@ export class ShaderEffects {
 
           float baseSize = mix(18.0, 25.0, uWeightScatter) * aRandom.x;
           baseSize = mix(baseSize, 22.0 * aRandom.x, uWeightText);
-          float audioScale = 1.0 + uAudio * 0.65;
+          float audioScale = 1.0 + uAudio * 0.65 + uSwirlImpulse * 0.35;
           gl_PointSize = clamp((baseSize * audioScale * uPixelRatio) / max(-mvPosition.z, 1.0), 1.5, 22.0);
         }
       `,
@@ -293,14 +360,12 @@ export class ShaderEffects {
           float d = length(uv);
           if (d > 0.5) discard;
 
-          // Crisp star-core with soft radiant halo
           float core = exp(-d * 9.5);
           float crossRay = exp(-abs(uv.x) * 26.0) * exp(-abs(uv.y) * 5.5)
                          + exp(-abs(uv.y) * 26.0) * exp(-abs(uv.x) * 5.5);
           float glow = clamp(core + crossRay * 0.32, 0.0, 1.0);
 
           vec3 col = mix(uColorA, uColorB, vColorMix);
-          // Slightly gentler mist opacity in TREE mode so ornaments remain hero
           float modeOpacity = mix(0.95, 0.58, uWeightTree);
           float alpha = glow * (0.45 + 0.55 * vTwinkle) * modeOpacity;
           gl_FragColor = vec4(col * 1.3, alpha);
@@ -312,8 +377,13 @@ export class ShaderEffects {
     this.dustPoints.frustumCulled = false;
     this.mainGroup.add(this.dustPoints);
 
-    // Smooth morph blend weights
     this.dustWeights = { tree: 1, scatter: 0, text: 0 };
+    this.swirlImpulse = 0;
+    this.lastMode = 'TREE';
+  }
+
+  triggerVortexImpulse(strength = 1.0) {
+    this.swirlImpulse = Math.min(1.35, Math.max(this.swirlImpulse, strength));
   }
 
   setTextTargetPositions(flatFloat32) {
@@ -325,12 +395,12 @@ export class ShaderEffects {
   }
 
   /* --------------------------------------------------------------------------
-   * 4. GPU-Driven Volumetric Bokeh Snowfall (Frame-Rate-Independent)
+   * 5. GPU-Driven Volumetric Bokeh Snowfall (Frame-Rate-Independent)
    * ----------------------------------------------------------------------- */
   #createSnowfall() {
     const count = CONFIG.counts.snow;
     const positions = new Float32Array(count * 3);
-    const params = new Float32Array(count * 4); // [fallSpeed, swayAmp, phase, size]
+    const params = new Float32Array(count * 4);
 
     for (let i = 0; i < count; i++) {
       positions[i * 3] = (Math.random() - 0.5) * 110;
@@ -366,13 +436,11 @@ export class ShaderEffects {
         varying float vAlpha;
 
         void main() {
-          // Density smoothly culls a deterministic fraction of flakes
           float seed = fract(sin(aParams.z * 127.1) * 43758.5453);
           float isVisible = step(seed, uDensity);
 
           vec3 p = position;
           float rangeY = 68.0;
-          // Continuous GPU wrapping — zero CPU loop, 100% dt-independent
           p.y = mod(p.y - uTime * aParams.x + rangeY * 0.5, rangeY) - rangeY * 0.5;
           p.x += sin(uTime * 0.65 + aParams.z) * aParams.y;
           p.z += cos(uTime * 0.45 + aParams.z * 1.4) * aParams.y * 0.65;
@@ -411,6 +479,9 @@ export class ShaderEffects {
     this.skyMat.uniforms.uAuroraA.value.set(theme.auroraA);
     this.skyMat.uniforms.uAuroraB.value.set(theme.auroraB);
 
+    this.iceMat.uniforms.uCoreColor.value.set(theme.iceCore);
+    this.iceMat.uniforms.uRimColor.value.set(theme.iceRim);
+
     this.ribbonMat.uniforms.uColorA.value.set(theme.ribbonA);
     this.ribbonMat.uniforms.uColorB.value.set(theme.ribbonB);
 
@@ -418,8 +489,7 @@ export class ShaderEffects {
     this.dustMat.uniforms.uColorB.value.set(theme.dustB);
   }
 
-  handleResize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  setPixelRatio(dpr) {
     this.dustMat.uniforms.uPixelRatio.value = dpr;
     this.snowMat.uniforms.uPixelRatio.value = dpr;
   }
@@ -429,11 +499,31 @@ export class ShaderEffects {
     const isTextMode = state.mode === 'TEXT' || state.mode.startsWith('NUM_');
     const isTree = state.mode === 'TREE';
 
-    // Sky dome & aurora
+    if (state.mode !== this.lastMode) {
+      this.lastMode = state.mode;
+      if (!state.reducedMotion) {
+        this.triggerVortexImpulse(1.0);
+      }
+    }
+    this.swirlImpulse = damp(this.swirlImpulse, 0, 2.6, dt);
+
+    // Sky dome
     this.skyMat.uniforms.uTime.value = elapsedTime;
     this.skyMat.uniforms.uAudio.value = audio;
 
-    // Spiral ribbon visibility & audio shimmer
+    // Frosted ice mirror base
+    const targetIceVis = isTree ? 1.0 : 0.0;
+    this.iceMat.uniforms.uVisibility.value = damp(
+      this.iceMat.uniforms.uVisibility.value,
+      targetIceVis,
+      3.5,
+      dt
+    );
+    this.iceMat.uniforms.uTime.value = elapsedTime;
+    this.iceMat.uniforms.uAudio.value = audio;
+    this.iceBaseMesh.visible = this.iceMat.uniforms.uVisibility.value > 0.01;
+
+    // Spiral ribbon
     const targetRibbonVis = isTree ? 1.0 : 0.0;
     this.ribbonMat.uniforms.uVisibility.value = damp(
       this.ribbonMat.uniforms.uVisibility.value,
@@ -446,7 +536,7 @@ export class ShaderEffects {
     this.ribbonMat.uniforms.uGlowIntensity.value = state.settings.ribbonGlow;
     this.ribbonMesh.visible = this.ribbonMat.uniforms.uVisibility.value > 0.01;
 
-    // GPU Stardust morph weights
+    // GPU Stardust morph weights + vortex swirl
     const targetTree = isTree ? 1 : 0;
     const targetText = isTextMode ? 1 : 0;
     const targetScatter = !isTree && !isTextMode ? 1 : 0;
@@ -459,6 +549,7 @@ export class ShaderEffects {
     this.dustMat.uniforms.uWeightTree.value = this.dustWeights.tree / sum;
     this.dustMat.uniforms.uWeightScatter.value = this.dustWeights.scatter / sum;
     this.dustMat.uniforms.uWeightText.value = this.dustWeights.text / sum;
+    this.dustMat.uniforms.uSwirlImpulse.value = this.swirlImpulse;
     this.dustMat.uniforms.uTime.value = elapsedTime;
     this.dustMat.uniforms.uAudio.value = audio;
 

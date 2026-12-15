@@ -1,11 +1,27 @@
 {
   "name": "my-christmas-tree",
-  "compatibility_date": "2026-11-30",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": ".",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
+  "kv_namespaces": [
+    {
+      "binding": "GIFTS_KV",
+      "id": "cb9396232838421f8c9ac1e2f98d74ac"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "GIFTS_BUCKET",
+      "bucket_name": "christmas-tree-gifts"
+    }
+  ],
   "routes": [
     {
       "pattern": "christmas-gift.19980715.xyz",
@@ -14,8 +30,13 @@
   ],
   "observability": {
     "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
     "traces": {
-      "enabled": true
+      "enabled": true,
+      "head_sampling_rate": 0.1
     }
   }
 }
