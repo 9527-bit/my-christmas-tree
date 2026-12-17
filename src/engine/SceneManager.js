@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { EffectComposer, RenderPass, UnrealBloomPass, RoomEnvironment } from 'three-addons';
-import { CONFIG, SCENIC_PRESETS, THEMES } from '../config.js';
+import { CONFIG, SCENIC_PRESETS, THEMES, normalizeScenicId } from '../config.js';
 import { damp } from '../utils/math.js';
 
 const _vec3A = new THREE.Vector3();
@@ -16,10 +16,11 @@ export class SceneManager {
   constructor(container) {
     this.container = container;
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(THEMES.champagne.fog, 0.0115);
+    this.scene.fog = new THREE.FogExp2(THEMES.aurora.fog, 0.0115);
 
     this.currentThemeId = CONFIG.defaults.theme;
     this.currentScenicId = CONFIG.defaults.scenicStyle;
+    this.customParticleColorA = new THREE.Color(CONFIG.defaults.particleColorA);
     this.vignetteStrength = SCENIC_PRESETS[this.currentScenicId].lighting.vignette;
 
     this.camera = new THREE.PerspectiveCamera(
@@ -137,7 +138,8 @@ export class SceneManager {
   }
 
   applyScenicPreset(scenicId, immediate = false) {
-    const preset = SCENIC_PRESETS[scenicId] ?? SCENIC_PRESETS.heritage;
+    const id = normalizeScenicId(scenicId);
+    const preset = SCENIC_PRESETS[id] ?? SCENIC_PRESETS.nebula;
     this.currentScenicId = preset.id;
     const L = preset.lighting;
     this.vignetteStrength = L.vignette;
@@ -163,19 +165,29 @@ export class SceneManager {
   }
 
   applyTheme(themeId) {
-    this.currentThemeId = THEMES[themeId] ? themeId : 'champagne';
+    this.currentThemeId = THEMES[themeId] ? themeId : 'aurora';
     this.#syncLightColors();
   }
 
+  applyParticleColors({ colorA }) {
+    if (colorA) {
+      this.customParticleColorA.set(colorA);
+      this.#syncLightColors();
+    }
+  }
+
   #syncLightColors() {
-    const theme = THEMES[this.currentThemeId] ?? THEMES.champagne;
-    const L = (SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.heritage).lighting;
+    const theme = THEMES[this.currentThemeId] ?? THEMES.aurora;
+    const L = (SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.nebula).lighting;
 
     this.scene.fog.color.setHex(theme.fog);
     this.hemiLight.groundColor.setHex(theme.fog);
-    this.hemiLight.color.setHex(this.currentScenicId === 'nordic' ? 0xd8ebff : 0xffeec8);
+    this.hemiLight.color.setHex(this.currentScenicId === 'nebula' ? 0xd8ebff : 0xffeec8);
 
-    if (L.innerColorOverride != null) {
+    if (this.currentScenicId === 'nebula') {
+      _colorTmp.copy(this.customParticleColorA).lerp(new THREE.Color(theme.innerLight), 0.32);
+      this.innerLight.color.copy(_colorTmp);
+    } else if (L.innerColorOverride != null) {
       _colorTmp.setHex(L.innerColorOverride).lerp(new THREE.Color(theme.innerLight), 0.28);
       this.innerLight.color.copy(_colorTmp);
     } else {
@@ -248,8 +260,8 @@ export class SceneManager {
       }
     }
 
-    // Smoothly transition scenic lighting rig & exposure across the 4 Set Designs
-    const preset = SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.heritage;
+    // Smoothly transition scenic lighting rig & exposure across the 4 Creative Tree Worlds
+    const preset = SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.nebula;
     const L = preset.lighting;
     const lightRate = 3.6;
 

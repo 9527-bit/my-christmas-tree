@@ -3,7 +3,15 @@
  */
 
 import * as THREE from 'three';
-import { CONFIG, SCENIC_ORDER, SCENIC_PRESETS, THEMES, createInitialState } from './config.js';
+import {
+  CONFIG,
+  PARTICLE_COLOR_PRESETS,
+  SCENIC_ORDER,
+  SCENIC_PRESETS,
+  THEMES,
+  createInitialState,
+  normalizeScenicId,
+} from './config.js';
 import { initModernWebPolyfills } from './utils/polyfills.js';
 import { clampDt, damp, generateTextPositions } from './utils/math.js';
 import { exportHolidayPoster } from './utils/image.js';
@@ -22,10 +30,7 @@ initModernWebPolyfills();
 const state = createInitialState();
 const container = document.getElementById('canvas-container');
 const sceneManager = new SceneManager(container);
-const treeInstances = new TreeInstances(
-  sceneManager.mainGroup,
-  sceneManager.renderer.capabilities.getMaxAnisotropy()
-);
+const treeInstances = new TreeInstances(sceneManager.mainGroup);
 const shaderEffects = new ShaderEffects(sceneManager.scene, sceneManager.mainGroup);
 const photoGallery = new PhotoGallery(sceneManager.mainGroup);
 const audioSystem = new AudioSystem();
@@ -50,6 +55,11 @@ function getSculptBuffers(text) {
       maxHeight: 14,
       depth: 2.8,
     }),
+    nebula: generateTextPositions(key, CONFIG.counts.nebulaCore, {
+      maxWidth: 25.5,
+      maxHeight: 13.8,
+      depth: 2.2,
+    }),
   };
   if (textCache.size > 16) {
     textCache.delete(textCache.keys().next().value);
@@ -59,9 +69,9 @@ function getSculptBuffers(text) {
 }
 
 function applySculptText(text) {
-  const { tree, dust } = getSculptBuffers(text);
+  const { tree, dust, nebula } = getSculptBuffers(text);
   treeInstances.setTextTargetPositions(tree);
-  shaderEffects.setTextTargetPositions(dust);
+  shaderEffects.setTextTargetPositions(dust, nebula);
 }
 
 applySculptText(state.customText);
@@ -88,7 +98,7 @@ const actions = {
     }
     if (hasLitUpThisSession) {
       if (!silent && state.gift.lightsCount) {
-        consoleUI.showToast(`Tree Illuminated · Global Light-Up #${state.gift.lightsCount.toLocaleString()}`);
+        consoleUI.showToast(`圣诞树已点亮 · 全球第 #${state.gift.lightsCount.toLocaleString()} 位点灯人`);
       }
       return;
     }
@@ -98,7 +108,7 @@ const actions = {
       state.gift.lightsCount = res.lights;
       consoleUI.updateLightUpCount(res.lights);
       if (!silent) {
-        consoleUI.showToast(`You are Global Tree Lighter #${res.lights.toLocaleString()} ✨`);
+        consoleUI.showToast(`你是全球第 #${res.lights.toLocaleString()} 位点亮星光的人 ✨`);
       }
     }
   },
@@ -128,7 +138,7 @@ const actions = {
   focusPhoto(index) {
     const count = photoGallery.getCount();
     if (count === 0) {
-      consoleUI.showToast('Upload photos from + Menu first');
+      consoleUI.showToast('请先从右上角 + 菜单添加照片');
       return;
     }
     state.focusIndex = ((index % count) + count) % count;
@@ -143,7 +153,7 @@ const actions = {
   focusRandom() {
     const count = photoGallery.getCount();
     if (count === 0) {
-      consoleUI.showToast('Upload photos from + Menu first');
+      consoleUI.showToast('请先从右上角 + 菜单添加照片');
       return;
     }
     let next = Math.floor(Math.random() * count);
@@ -160,8 +170,9 @@ const actions = {
     actions.focusPhoto(base);
   },
 
-  setScenicStyle(scenicId, { preserveTheme = false, silent = false, immediate = false } = {}) {
-    const preset = SCENIC_PRESETS[scenicId];
+  setScenicStyle(scenicId, { preserveTheme = false, preserveColors = false, silent = false, immediate = false } = {}) {
+    const normalizedId = normalizeScenicId(scenicId);
+    const preset = SCENIC_PRESETS[normalizedId];
     if (!preset) return;
 
     state.scenicStyle = preset.id;
@@ -174,21 +185,36 @@ const actions = {
       state.theme = preset.defaultTheme;
     }
 
+    if (!preserveColors && !state.particleColors.customLocked && preset.defaultParticleColors) {
+      state.particleColors.colorA = preset.defaultParticleColors.colorA;
+      state.particleColors.colorB = preset.defaultParticleColors.colorB;
+      state.particleColors.rainbow = Boolean(preset.defaultParticleColors.rainbow);
+    }
+
     sceneManager.applyScenicPreset(preset.id, immediate);
     sceneManager.applyTheme(state.theme);
+    sceneManager.applyParticleColors(state.particleColors);
     treeInstances.applyScenicPreset(preset.id, immediate);
     treeInstances.applyTheme(state.theme);
+    treeInstances.applyParticleColors(state.particleColors);
     shaderEffects.applyScenicPreset(preset.id, immediate);
     shaderEffects.applyTheme(state.theme);
+    shaderEffects.applyParticleColors(state.particleColors);
     photoGallery.applyScenicPreset(preset.id);
     photoGallery.applyTheme(state.theme);
 
+    const activeParticles =
+      preset.id === 'nebula'
+        ? CONFIG.counts.nebulaCore + CONFIG.counts.dust + CONFIG.counts.snow
+        : treeInstances.totalCount + CONFIG.counts.fairyLights + CONFIG.counts.dust + CONFIG.counts.snow;
+    consoleUI?.setStaticParticleCount(activeParticles);
     consoleUI?.syncScenicButtons(preset.id);
     consoleUI?.syncThemeButtons(state.theme);
+    consoleUI?.syncParticleColorControls();
     consoleUI?.syncSlidersFromState();
 
     if (!silent) {
-      consoleUI?.showToast(`${preset.icon} 置景方案：${preset.label}`);
+      consoleUI?.showToast(`${preset.icon} 创意树体：${preset.label}`);
     }
   },
 
@@ -198,16 +224,53 @@ const actions = {
     actions.setScenicStyle(nextId);
   },
 
+  setParticleColors({ colorA, colorB, rainbow, lockCustom = true, silent = false, label = '' } = {}) {
+    if (typeof colorA === 'string' && /^#[0-9a-fA-F]{6}$/.test(colorA)) {
+      state.particleColors.colorA = colorA.toLowerCase();
+    }
+    if (typeof colorB === 'string' && /^#[0-9a-fA-F]{6}$/.test(colorB)) {
+      state.particleColors.colorB = colorB.toLowerCase();
+    }
+    if (typeof rainbow === 'boolean') {
+      state.particleColors.rainbow = rainbow;
+    }
+    state.particleColors.customLocked = lockCustom;
+
+    sceneManager.applyParticleColors(state.particleColors);
+    treeInstances.applyParticleColors(state.particleColors);
+    shaderEffects.applyParticleColors(state.particleColors);
+    consoleUI?.syncParticleColorControls();
+
+    if (!silent && label) {
+      consoleUI?.showToast(`🎨 粒子光色：${label}`);
+    }
+  },
+
+  applyColorPreset(presetId) {
+    const found = PARTICLE_COLOR_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    actions.setParticleColors({
+      colorA: found.colorA,
+      colorB: found.colorB,
+      rainbow: found.rainbow,
+      lockCustom: true,
+      silent: false,
+      label: found.label,
+    });
+  },
+
   setTheme(themeId, silent = false) {
     if (!THEMES[themeId]) return;
     state.theme = themeId;
     sceneManager.applyTheme(themeId);
+    sceneManager.applyParticleColors(state.particleColors);
     treeInstances.applyTheme(themeId);
     shaderEffects.applyTheme(themeId);
+    shaderEffects.applyParticleColors(state.particleColors);
     photoGallery.applyTheme(themeId);
     consoleUI.syncThemeButtons(themeId);
     if (!silent) {
-      consoleUI.showToast(`主题配色：${THEMES[themeId].label}`);
+      consoleUI.showToast(`环境天幕配色：${THEMES[themeId].label}`);
     }
   },
 
@@ -223,6 +286,9 @@ const actions = {
       sculptText,
       scenicStyle: state.scenicStyle,
       theme: state.theme,
+      particleColorA: state.particleColors.colorA,
+      particleColorB: state.particleColors.colorB,
+      particleRainbow: state.particleColors.rainbow,
       files,
     });
   },
@@ -239,7 +305,7 @@ const actions = {
       subtitleText,
       accentHex: theme.uiAccent,
     });
-    consoleUI.showToast('Saved high-res Christmas poster card 📸');
+    consoleUI.showToast('已保存高清圣诞祝福海报 📸');
   },
 
   toggleGesture() {
@@ -283,15 +349,14 @@ const actions = {
     state.settings.autoSpinSpeed = CONFIG.defaults.autoSpinSpeed;
     state.customText = CONFIG.defaults.customText;
     state.cameraZoomOffset = 0;
+    state.particleColors.customLocked = false;
     actions.setScenicStyle(CONFIG.defaults.scenicStyle, { silent: true });
     actions.setMode('TREE');
   },
 };
 
 consoleUI = new ConsoleUI({ state, actions });
-consoleUI.setStaticParticleCount(
-  treeInstances.totalCount + CONFIG.counts.fairyLights + CONFIG.counts.dust + CONFIG.counts.snow
-);
+actions.setScenicStyle(state.scenicStyle, { immediate: true, silent: true });
 
 photoGallery.onCountChange = (count) => consoleUI.updatePhotoCount(count);
 audioSystem.onStateChange = (info) => consoleUI.updateMusicState(info);
@@ -346,15 +411,30 @@ motionMedia?.addEventListener?.('change', (e) => {
 
   if (incomingGift) {
     state.gift.data = incomingGift;
-    if (incomingGift.scenicStyle && SCENIC_PRESETS[incomingGift.scenicStyle]) {
-      actions.setScenicStyle(incomingGift.scenicStyle, {
-        preserveTheme: Boolean(incomingGift.theme && THEMES[incomingGift.theme]),
-        silent: true,
-        immediate: true,
-      });
-    }
+    const targetScenic = normalizeScenicId(incomingGift.scenicStyle);
+    const hasCustomGiftColors = Boolean(
+      incomingGift.particleColorA || incomingGift.particleColorB || incomingGift.particleRainbow
+    );
+
+    actions.setScenicStyle(targetScenic, {
+      preserveTheme: Boolean(incomingGift.theme && THEMES[incomingGift.theme]),
+      preserveColors: hasCustomGiftColors,
+      silent: true,
+      immediate: true,
+    });
+
     if (incomingGift.theme && THEMES[incomingGift.theme]) {
       actions.setTheme(incomingGift.theme, true);
+    }
+
+    if (hasCustomGiftColors) {
+      actions.setParticleColors({
+        colorA: incomingGift.particleColorA || state.particleColors.colorA,
+        colorB: incomingGift.particleColorB || state.particleColors.colorB,
+        rainbow: Boolean(incomingGift.particleRainbow),
+        lockCustom: true,
+        silent: true,
+      });
     }
     if (incomingGift.sculptText) {
       state.customText = incomingGift.sculptText;

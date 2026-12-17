@@ -4,7 +4,12 @@
  * - Automatically falls back to stateless URL-encoded `?card=...` links if running on static-only dev servers
  */
 
+import { CONFIG, normalizeScenicId } from '../config.js';
 import { compressImageFile } from '../utils/image.js';
+
+function cleanHex(val) {
+  return typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim()) ? val.trim().toLowerCase() : '';
+}
 
 function encodeBase64UrlJson(obj) {
   const bytes = new TextEncoder().encode(JSON.stringify(obj));
@@ -52,7 +57,15 @@ export class GiftService {
         const res = await fetch(`/api/gifts/${encodeURIComponent(giftId)}`);
         if (res.ok) {
           const data = await res.json();
-          if (data.ok && data.gift) return data.gift;
+          if (data.ok && data.gift) {
+            return {
+              ...data.gift,
+              scenicStyle: normalizeScenicId(data.gift.scenicStyle),
+              particleColorA: cleanHex(data.gift.particleColorA),
+              particleColorB: cleanHex(data.gift.particleColorB),
+              particleRainbow: Boolean(data.gift.particleRainbow),
+            };
+          }
         }
       } catch {
         // Ignore network errors
@@ -69,8 +82,11 @@ export class GiftService {
             sender: String(parsed.sender || '').slice(0, 24),
             message: String(parsed.message || '').slice(0, 180),
             sculptText: String(parsed.sculptText || '2026').slice(0, 12),
-            scenicStyle: String(parsed.scenicStyle || 'heritage'),
-            theme: String(parsed.theme || 'champagne'),
+            scenicStyle: normalizeScenicId(String(parsed.scenicStyle || CONFIG.defaults.scenicStyle)),
+            theme: String(parsed.theme || CONFIG.defaults.theme),
+            particleColorA: cleanHex(parsed.particleColorA),
+            particleColorB: cleanHex(parsed.particleColorB),
+            particleRainbow: Boolean(parsed.particleRainbow),
             photos: [],
           };
         }
@@ -82,18 +98,33 @@ export class GiftService {
     return null;
   }
 
-  async createGift({ recipient, sender, message, sculptText, scenicStyle = 'heritage', theme, files = [] }) {
+  async createGift({
+    recipient,
+    sender,
+    message,
+    sculptText,
+    scenicStyle = CONFIG.defaults.scenicStyle,
+    theme = CONFIG.defaults.theme,
+    particleColorA = CONFIG.defaults.particleColorA,
+    particleColorB = CONFIG.defaults.particleColorB,
+    particleRainbow = false,
+    files = [],
+  }) {
     const selectedFiles = Array.from(files)
       .filter((f) => f.type.startsWith('image/'))
       .slice(0, 6);
 
+    const normalizedScenic = normalizeScenicId(scenicStyle);
     const form = new FormData();
     form.append('recipient', recipient);
     form.append('sender', sender);
     form.append('message', message);
     form.append('sculptText', sculptText);
-    form.append('scenicStyle', scenicStyle);
+    form.append('scenicStyle', normalizedScenic);
     form.append('theme', theme);
+    form.append('particleColorA', particleColorA);
+    form.append('particleColorB', particleColorB);
+    form.append('particleRainbow', String(Boolean(particleRainbow)));
 
     const captions = [];
     for (let i = 0; i < selectedFiles.length; i++) {
@@ -103,7 +134,7 @@ export class GiftService {
         quality: 0.82,
         mimeType: 'image/jpeg',
       });
-      const caption = recipient ? `${recipient} · #${i + 1}` : `Holiday Memory #${i + 1}`;
+      const caption = recipient ? `${recipient} · #${i + 1}` : `圣诞记忆 #${i + 1}`;
       captions.push(caption);
       form.append('photos', blob, `photo-${i + 1}.jpg`);
     }
@@ -132,7 +163,17 @@ export class GiftService {
     }
 
     // Stateless URL fallback (for local python http.server or static-only hosts)
-    const fallbackPayload = { recipient, sender, message, sculptText, scenicStyle, theme };
+    const fallbackPayload = {
+      recipient,
+      sender,
+      message,
+      sculptText,
+      scenicStyle: normalizedScenic,
+      theme,
+      particleColorA,
+      particleColorB,
+      particleRainbow: Boolean(particleRainbow),
+    };
     const encoded = encodeBase64UrlJson(fallbackPayload);
     const fallbackUrl = `${window.location.origin}${window.location.pathname}?card=${encoded}`;
     return { ok: true, url: fallbackUrl, cloudBacked: false, photoCount: 0 };

@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { CONFIG, SCENIC_PRESETS, THEMES } from '../config.js';
+import { CONFIG, SCENIC_PRESETS, THEMES, normalizeScenicId } from '../config.js';
 import { damp, dampAlpha, sampleScatterPoint } from '../utils/math.js';
 import { createFallbackCardTexture } from '../utils/textures.js';
 import { compressImageFile } from '../utils/image.js';
@@ -74,22 +74,25 @@ export class PhotoGallery {
   }
 
   applyScenicPreset(scenicId) {
-    const preset = SCENIC_PRESETS[scenicId] ?? SCENIC_PRESETS.heritage;
+    const id = normalizeScenicId(scenicId);
+    const preset = SCENIC_PRESETS[id] ?? SCENIC_PRESETS.nebula;
     this.currentScenicId = preset.id;
     this.frameMat.envMapIntensity = preset.materials.frameEnv ?? 0.55;
-    this.frameMat.roughness = preset.id === 'nordic' ? 0.46 : preset.id === 'cinema' ? 0.28 : 0.36;
+    this.frameMat.roughness = preset.id === 'patisserie' ? 0.44 : preset.id === 'cosmic' ? 0.28 : 0.36;
     this.#syncFrameColor();
   }
 
   applyTheme(themeId) {
-    this.currentThemeId = THEMES[themeId] ? themeId : 'champagne';
+    this.currentThemeId = THEMES[themeId] ? themeId : 'aurora';
     this.#syncFrameColor();
   }
 
   #syncFrameColor() {
-    const theme = THEMES[this.currentThemeId] ?? THEMES.champagne;
-    if (this.currentScenicId === 'nordic') {
-      this.frameMat.color.setHex(0xd8e2ea).lerp(new THREE.Color(theme.gold), 0.35);
+    const theme = THEMES[this.currentThemeId] ?? THEMES.aurora;
+    if (this.currentScenicId === 'nebula') {
+      this.frameMat.color.setHex(0xd8e8f8).lerp(new THREE.Color(theme.gold), 0.42);
+    } else if (this.currentScenicId === 'patisserie') {
+      this.frameMat.color.setHex(0xf8d9c8).lerp(new THREE.Color(theme.gold), 0.5);
     } else {
       this.frameMat.color.setHex(theme.gold);
     }

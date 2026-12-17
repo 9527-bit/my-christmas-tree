@@ -5,11 +5,11 @@
   @3.0 Upgrade: Same-Origin China-Fast Engine, Cloudflare R2+KV Gift Cards, Ice Mirror & Vortex Shaders
 -->
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Grand Luxury Tree 3.0 — Interactive 3D Christmas Gift</title>
+  <title>Grand Luxury Tree 4.0 — 创意 3D 粒子圣诞树与星光礼盒</title>
   <meta name="description" content="Send a personalized 3D WebGL Christmas Tree with sculpted starlight words, framed memories, music-reactive shaders, and AI hand gestures.">
   <meta name="theme-color" content="#030712">
 
@@ -17,11 +17,11 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Grand Luxury Christmas Tree — 3D Starlight Gift">
   <meta property="og:description" content="Unwrap a personalized 3D Christmas Tree with custom sculpted words, framed photos, and music-reactive holiday magic.">
-  <meta property="og:url" content="https://christmas-gift.19980715.xyz/">
-  <meta property="og:image" content="https://christmas-gift.19980715.xyz/assets/og-cover.jpg">
+  <meta property="og:url" content="https://christmas-tree.19980715.xyz/">
+  <meta property="og:image" content="https://christmas-tree.19980715.xyz/assets/og-cover.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Grand Luxury Christmas Tree — 3D Starlight Gift">
-  <meta name="twitter:image" content="https://christmas-gift.19980715.xyz/assets/og-cover.jpg">
+  <meta name="twitter:image" content="https://christmas-tree.19980715.xyz/assets/og-cover.jpg">
 
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
   <link rel="preload" href="./assets/fonts/cinzel-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -40,9 +40,9 @@
 </head>
 <body>
   <!-- Splash Loader -->
-  <div id="loader" role="status" aria-label="Loading 3D Christmas Tree">
+  <div id="loader" role="status" aria-label="正在加载 3D 圣诞树">
     <div class="loader-ring" aria-hidden="true"></div>
-    <div class="loader-text">Illuminating Tree...</div>
+    <div class="loader-text">正在点亮星光...</div>
   </div>
 
   <!-- Screen Reader Live Announcer -->
@@ -52,11 +52,11 @@
   <div id="gift-unwrap-overlay" class="gift-unwrap-overlay" hidden>
     <div class="unwrap-card">
       <div class="unwrap-seal" aria-hidden="true">🎄</div>
-      <h2 id="unwrap-title" class="unwrap-title">A Holiday Gift For You</h2>
-      <p id="unwrap-message" class="unwrap-message">Wishing you starlight, warmth, and joy this Christmas!</p>
-      <p id="unwrap-sender" class="unwrap-sender">— Merry Christmas</p>
+      <h2 id="unwrap-title" class="unwrap-title">送你一份圣诞星光礼物</h2>
+      <p id="unwrap-message" class="unwrap-message">愿星光、温暖与喜悦伴你度过这个圣诞节！</p>
+      <p id="unwrap-sender" class="unwrap-sender">— 圣诞快乐</p>
       <button type="button" id="unwrap-open-btn" class="unwrap-btn">
-        ✨ Unwrap &amp; Light Up Tree
+        ✨ 拆开礼物并点亮圣诞树
       </button>
     </div>
   </div>
@@ -65,9 +65,9 @@
   <header class="hud-header">
     <h1 class="brand-title">Merry Christmas</h1>
     <div class="header-meta-row">
-      <button type="button" id="lightup-pill" class="lightup-pill" aria-label="Light up the global Christmas tree">
+      <button type="button" id="lightup-pill" class="lightup-pill" aria-label="点亮全球圣诞树">
         <span aria-hidden="true">✦</span>
-        <span>Global Light-Ups</span>
+        <span>全球点灯</span>
         <span id="lightup-count">#1,225</span>
       </button>
 
@@ -80,8 +80,22 @@
         aria-controls="scenic-popover"
         aria-expanded="false"
       >
-        <span id="scenic-pill-icon" aria-hidden="true">🕯</span>
-        <span>置景 · <strong id="scenic-pill-name">复古百货橱窗</strong></span>
+        <span id="scenic-pill-icon" aria-hidden="true">✨</span>
+        <span>树体 · <strong id="scenic-pill-name">流光幻彩粒子树</strong></span>
+        <span class="pill-caret" aria-hidden="true">▾</span>
+      </button>
+
+      <button
+        type="button"
+        id="color-trigger-btn"
+        class="lightup-pill color-pill"
+        commandfor="color-popover"
+        command="toggle-popover"
+        aria-controls="color-popover"
+        aria-expanded="false"
+      >
+        <span id="color-pill-swatch" class="color-pill-swatch" aria-hidden="true"></span>
+        <span>粒子调色</span>
         <span class="pill-caret" aria-hidden="true">▾</span>
       </button>
     </div>
@@ -96,7 +110,7 @@
       type="button"
       id="gift-trigger-btn"
       class="fab-btn"
-      aria-label="Send Personalized Christmas Gift Link"
+      aria-label="定制并发送 3D 圣诞礼物卡"
     >
       <span aria-hidden="true">🎁</span>
     </button>
@@ -120,7 +134,7 @@
       class="fab-btn fab-btn--accent"
       commandfor="menu-popover"
       command="toggle-popover"
-      aria-label="Open Actions Menu"
+      aria-label="打开快捷操作菜单"
       aria-controls="menu-popover"
       aria-expanded="false"
     >
@@ -128,94 +142,152 @@
     </button>
   </div>
 
-  <!-- Quick Scenic Set Design Switcher Popover -->
+  <!-- Quick Creative Tree World Switcher Popover -->
   <div id="scenic-popover" popover="auto" aria-labelledby="scenic-popover-heading">
     <div class="scenic-popover-head">
-      <h2 id="scenic-popover-heading" class="scenic-popover-title">置景美术方案</h2>
+      <h2 id="scenic-popover-heading" class="scenic-popover-title">创意圣诞树世界</h2>
       <span class="kbd-hint" title="按 V 键快速轮换">V</span>
     </div>
-    <div class="scenic-grid" role="group" aria-label="选择置景美术方案">
-      <button type="button" class="scenic-card is-selected" data-scenic="heritage" aria-pressed="true">
-        <span class="scenic-swatch" style="background: linear-gradient(135deg, #d8a648, #8c1d2c 58%, #0c3b20);" aria-hidden="true">🕯</span>
+    <div class="scenic-grid" role="group" aria-label="选择创意圣诞树世界">
+      <button type="button" class="scenic-card is-selected" data-scenic="nebula" aria-pressed="true">
+        <span class="scenic-swatch" style="background: linear-gradient(135deg, #38f9d7, #7c3aed 55%, #091228);" aria-hidden="true">✨</span>
         <span class="scenic-card-body">
-          <span class="scenic-card-title">复古百货橱窗</span>
-          <span class="scenic-card-sub">Heritage Salon</span>
-          <span class="scenic-card-desc">丝绒古铜 · 礼盒树裙 · 琥珀串灯</span>
+          <span class="scenic-card-title">流光幻彩粒子树</span>
+          <span class="scenic-card-sub">Luminous Particle Nebula</span>
+          <span class="scenic-card-desc">纯光无实体 · 双螺旋能量流 · 自由调色</span>
         </span>
       </button>
 
-      <button type="button" class="scenic-card" data-scenic="nordic" aria-pressed="false">
-        <span class="scenic-swatch" style="background: linear-gradient(135deg, #dceef8, #3d7a96 55%, #0a2936);" aria-hidden="true">❄️</span>
+      <button type="button" class="scenic-card" data-scenic="cosmic" aria-pressed="false">
+        <span class="scenic-swatch" style="background: linear-gradient(135deg, #ffd97d, #3b82f6 54%, #091024);" aria-hidden="true">🪐</span>
         <span class="scenic-card-body">
-          <span class="scenic-card-title">北欧极夜雪松</span>
-          <span class="scenic-card-sub">Nordic Silent Pine</span>
-          <span class="scenic-card-desc">雾凇白霜 · 清冷月光 · 静谧黑冰</span>
+          <span class="scenic-card-title">星际天体星盘树</span>
+          <span class="scenic-card-sub">Cosmic Orrery</span>
+          <span class="scenic-card-desc">带环土星 · 金色弯月 · 黄铜浑天仪</span>
         </span>
       </button>
 
-      <button type="button" class="scenic-card" data-scenic="theatre" aria-pressed="false">
-        <span class="scenic-swatch" style="background: linear-gradient(135deg, #f3cfa4, #9c1a32 54%, #1a0810);" aria-hidden="true">🎭</span>
+      <button type="button" class="scenic-card" data-scenic="patisserie" aria-pressed="false">
+        <span class="scenic-swatch" style="background: linear-gradient(135deg, #ffb3c6, #f6bd60 54%, #6d2e46);" aria-hidden="true">🍬</span>
         <span class="scenic-card-body">
-          <span class="scenic-card-title">剧院八音盒</span>
-          <span class="scenic-card-sub">Nutcracker Stage</span>
-          <span class="scenic-card-desc">戏剧追光 · 暗金飘带 · 音乐圆台</span>
+          <span class="scenic-card-title">法式甜品马卡龙塔</span>
+          <span class="scenic-card-sub">Parisian Croquembouche</span>
+          <span class="scenic-card-desc">夹心马卡龙 · 糖霜姜饼星 · 焦糖泡芙</span>
         </span>
       </button>
 
-      <button type="button" class="scenic-card" data-scenic="cinema" aria-pressed="false">
-        <span class="scenic-swatch" style="background: linear-gradient(135deg, #f5d77f, #278a5c 55%, #0a1b2e);" aria-hidden="true">🎞</span>
+      <button type="button" class="scenic-card" data-scenic="origami" aria-pressed="false">
+        <span class="scenic-swatch" style="background: linear-gradient(135deg, #fff1c1, #f59e0b 52%, #0f382b);" aria-hidden="true">🦢</span>
         <span class="scenic-card-body">
-          <span class="scenic-card-title">电影调光原版</span>
-          <span class="scenic-card-sub">Cinema Classic</span>
-          <span class="scenic-card-desc">原版全道具 · 柔化压光 · 去荧光</span>
+          <span class="scenic-card-title">折纸飞鸟与许愿灯</span>
+          <span class="scenic-card-sub">Origami &amp; Sky Lanterns</span>
+          <span class="scenic-card-desc">流光千纸鹤 · 暖烛孔明灯 · 彩绘琉璃</span>
         </span>
       </button>
     </div>
   </div>
 
+  <!-- Quick Particle Color Customizer Popover -->
+  <div id="color-popover" popover="auto" aria-labelledby="color-popover-heading">
+    <div class="scenic-popover-head">
+      <h2 id="color-popover-heading" class="scenic-popover-title">自由定制粒子光色</h2>
+      <span class="photo-meta-text">实时着色器渐变</span>
+    </div>
+
+    <div class="color-preset-grid" role="group" aria-label="粒子色彩预设">
+      <button type="button" class="chip-btn is-selected" data-color-preset="cyber-aurora" aria-pressed="true">
+        <span class="theme-dot" style="background: linear-gradient(135deg, #38f9d7, #9d4edd);" aria-hidden="true"></span>
+        极光青紫
+      </button>
+      <button type="button" class="chip-btn" data-color-preset="champagne-gold" aria-pressed="false">
+        <span class="theme-dot" style="background: linear-gradient(135deg, #fff0a8, #ff7b00);" aria-hidden="true"></span>
+        流金琥珀
+      </button>
+      <button type="button" class="chip-btn" data-color-preset="sakura-ice" aria-pressed="false">
+        <span class="theme-dot" style="background: linear-gradient(135deg, #ff75b5, #60a5fa);" aria-hidden="true"></span>
+        樱粉星蓝
+      </button>
+      <button type="button" class="chip-btn" data-color-preset="emerald-firefly" aria-pressed="false">
+        <span class="theme-dot" style="background: linear-gradient(135deg, #7bf1a8, #06b6d4);" aria-hidden="true"></span>
+        翡翠萤火
+      </button>
+      <button type="button" class="chip-btn" data-color-preset="crimson-sunset" aria-pressed="false">
+        <span class="theme-dot" style="background: linear-gradient(135deg, #ffd166, #ef233c);" aria-hidden="true"></span>
+        绯红流霞
+      </button>
+      <button type="button" class="chip-btn" data-color-preset="prism-rainbow" aria-pressed="false">
+        <span class="theme-dot" style="background: conic-gradient(#38f9d7, #60a5fa, #c084fc, #ff75b5, #ffd166, #38f9d7);" aria-hidden="true"></span>
+        幻彩极光
+      </button>
+    </div>
+
+    <div class="color-picker-row">
+      <label class="color-well-label" for="popover-color-a">
+        <input type="color" id="popover-color-a" data-particle-color="colorA" value="#38f9d7">
+        <span class="color-well-meta">
+          <span class="color-well-title">主粒子光色</span>
+          <span class="color-well-hex" data-color-hex="colorA">#38F9D7</span>
+        </span>
+      </label>
+
+      <label class="color-well-label" for="popover-color-b">
+        <input type="color" id="popover-color-b" data-particle-color="colorB" value="#9d4edd">
+        <span class="color-well-meta">
+          <span class="color-well-title">渐变副光色</span>
+          <span class="color-well-hex" data-color-hex="colorB">#9D4EDD</span>
+        </span>
+      </label>
+    </div>
+
+    <label class="rainbow-toggle-row" for="popover-rainbow-toggle">
+      <input type="checkbox" id="popover-rainbow-toggle" class="brand-checkbox" data-particle-rainbow>
+      <span>🌈 开启幻彩极光全光谱流动</span>
+    </label>
+  </div>
+
   <!-- Quick Action Popover Menu -->
-  <div id="menu-popover" popover="auto" role="region" aria-label="Quick actions">
+  <div id="menu-popover" popover="auto" role="region" aria-label="快捷操作菜单">
     <button type="button" class="menu-item" id="menu-gift-btn">
-      <span>🎁 Send Gift Card Link</span>
+      <span>🎁 发送 3D 礼物卡</span>
       <span class="kbd-hint">G</span>
     </button>
 
     <button type="button" class="menu-item" id="poster-btn">
-      <span>📸 Save Poster Card</span>
+      <span>📸 保存祝福海报</span>
       <span class="kbd-hint">P</span>
     </button>
 
     <div class="menu-divider" aria-hidden="true"></div>
 
     <button type="button" class="menu-item" id="gesture-btn">
-      <span>📷 Enable AI Gesture</span>
+      <span>📷 开启 AI 手势</span>
     </button>
 
     <label class="menu-item" for="folder-input">
-      <span>📁 Import Photo Folder</span>
+      <span>📁 导入照片文件夹</span>
       <input type="file" id="folder-input" class="visually-hidden" webkitdirectory directory multiple>
     </label>
 
     <label class="menu-item" for="file-input">
-      <span>🖼 Add Photos</span>
+      <span>🖼 添加照片</span>
       <input type="file" id="file-input" class="visually-hidden" multiple accept="image/*">
     </label>
 
     <div class="menu-divider" aria-hidden="true"></div>
 
     <button type="button" class="menu-item" id="music-control-btn">
-      <span>▶ Play Music</span>
+      <span>▶ 播放背景音乐</span>
     </button>
 
     <label class="menu-item" for="music-input">
-      <span>🎵 Custom Audio</span>
+      <span>🎵 自定义背景音乐</span>
       <input type="file" id="music-input" class="visually-hidden" accept="audio/*">
     </label>
 
     <div class="menu-divider" aria-hidden="true"></div>
 
     <button type="button" class="menu-item" id="hide-ui-btn">
-      <span>👁 Hide Interface</span>
+      <span>👁 隐藏界面</span>
       <span class="kbd-hint">H</span>
     </button>
   </div>
@@ -223,91 +295,91 @@
   <!-- Native Modal Dialog: Create & Share Cloud-Backed Christmas Gift Card -->
   <dialog id="share-dialog" closedby="any" aria-labelledby="share-dialog-title">
     <div class="drawer-header">
-      <h1 id="share-dialog-title" class="dialog-title">Wrap a 3D Gift Card</h1>
-      <button type="button" id="share-close-btn" class="drawer-close" aria-label="Close Gift Dialog">
+      <h1 id="share-dialog-title" class="dialog-title">定制 3D 圣诞礼物卡</h1>
+      <button type="button" id="share-close-btn" class="drawer-close" aria-label="关闭礼物卡弹窗">
         <span aria-hidden="true">✕</span>
       </button>
     </div>
     <p class="dialog-subtitle">
-      Customize a 3D starlight tree with your sculpted word, wish, and up to 6 framed photos to share via a private link.
+      定制专属 3D 星光圣诞树，附上粒子文字、节日祝福与最多 6 张相框照片，生成私密链接送给好友。
     </p>
 
     <form id="gift-create-form" class="gift-form">
       <div class="gift-row-2col">
         <div class="field-group">
-          <label for="gift-recipient">To (Recipient)</label>
+          <label for="gift-recipient">收礼人昵称</label>
           <input
             type="text"
             id="gift-recipient"
             class="luxury-input"
             maxlength="24"
-            placeholder="e.g. Alice"
+            placeholder="例如：小美 / Alice"
             autocomplete="off"
             autofocus
           >
         </div>
 
         <div class="field-group">
-          <label for="gift-sender">From (Your Name)</label>
+          <label for="gift-sender">署名（你的名字）</label>
           <input
             type="text"
             id="gift-sender"
             class="luxury-input"
             maxlength="24"
-            placeholder="e.g. 9527"
+            placeholder="例如：阿泽 / 9527"
             autocomplete="off"
           >
         </div>
       </div>
 
       <div class="field-group">
-        <label for="gift-sculpt-word">3D Particle Word (Revealed on Unwrap)</label>
+        <label for="gift-sculpt-word">拆礼揭晓的 3D 粒子文字</label>
         <input
           type="text"
           id="gift-sculpt-word"
           class="luxury-input"
           maxlength="12"
-          placeholder="e.g. 2026, LOVE, 圣诞快乐"
+          placeholder="例如：圣诞快乐、2026、LOVE"
           autocomplete="off"
         >
       </div>
 
       <div class="field-group">
-        <label for="gift-message">Holiday Wish Message</label>
+        <label for="gift-message">节日祝福语</label>
         <textarea
           id="gift-message"
           class="luxury-textarea"
           maxlength="180"
-          placeholder="Wishing you warmth, starlight, and joy this Christmas & New Year!"
-        >Wishing you warmth, starlight, and joy this Christmas &amp; New Year!</textarea>
+          placeholder="愿星光与温暖伴你度过美好的圣诞与新年！"
+        >愿星光与温暖伴你度过美好的圣诞与新年！</textarea>
       </div>
 
       <div class="field-group">
-        <span id="gift-scenic-label" class="field-label">Scenic Set Design (置景风格)</span>
+        <span id="gift-scenic-label" class="field-label">创意树体世界（含当前自定义粒子光色）</span>
         <div class="gift-scenic-grid" role="group" aria-labelledby="gift-scenic-label">
-          <button type="button" class="chip-btn is-selected" data-scenic="heritage" aria-pressed="true">🕯 复古橱窗</button>
-          <button type="button" class="chip-btn" data-scenic="nordic" aria-pressed="false">❄️ 北欧雪松</button>
-          <button type="button" class="chip-btn" data-scenic="theatre" aria-pressed="false">🎭 剧院舞台</button>
-          <button type="button" class="chip-btn" data-scenic="cinema" aria-pressed="false">🎞 电影原版</button>
+          <button type="button" class="chip-btn is-selected" data-scenic="nebula" aria-pressed="true">✨ 流光粒子树</button>
+          <button type="button" class="chip-btn" data-scenic="cosmic" aria-pressed="false">🪐 星际星盘树</button>
+          <button type="button" class="chip-btn" data-scenic="patisserie" aria-pressed="false">🍬 法式甜品塔</button>
+          <button type="button" class="chip-btn" data-scenic="origami" aria-pressed="false">🦢 折纸许愿灯</button>
         </div>
       </div>
 
       <div class="field-group">
         <label class="file-drop-label" for="gift-photos-input">
-          <span>🖼 Attach Framed Cloud Photos</span>
-          <span id="gift-photos-count" class="photo-meta-text">Up to 6 photos (optional)</span>
+          <span>🖼 上传云端相框照片</span>
+          <span id="gift-photos-count" class="photo-meta-text">最多 6 张（选填）</span>
           <input type="file" id="gift-photos-input" class="visually-hidden" multiple accept="image/*">
         </label>
       </div>
 
       <button type="submit" id="gift-submit-btn" class="gift-submit-btn">
-        ✨ Create Shareable Gift Link
+        ✨ 生成专属礼物分享链接
       </button>
     </form>
 
     <div id="share-result-box" class="share-result-box" hidden>
       <div class="share-url-row">
-        <label for="share-url-input" class="visually-hidden">Generated gift link</label>
+        <label for="share-url-input" class="visually-hidden">生成的礼物分享链接</label>
         <input type="text" id="share-url-input" class="share-url-field" readonly value="">
 
         <span class="copy-wrap">
@@ -316,17 +388,17 @@
             class="copy-button"
             command="--copy"
             commandfor="share-url-input"
-            aria-label="Copy gift link"
+            aria-label="复制礼物链接"
           >
-            <span class="icon-copy" aria-hidden="true">📋 Copy</span>
-            <span class="icon-check" aria-hidden="true">✓ Copied</span>
+            <span class="icon-copy" aria-hidden="true">📋 复制</span>
+            <span class="icon-check" aria-hidden="true">✓ 已复制</span>
           </button>
           <span class="copy-tip" role="status"></span>
         </span>
       </div>
 
       <button type="button" id="native-share-btn" class="chip-btn">
-        📤 Share via System Sheet
+        📤 调用系统分享
       </button>
     </div>
   </dialog>
@@ -364,47 +436,100 @@
 
     <section class="studio-section">
       <div class="slider-meta">
-        <h3 class="studio-section-title">置景美术方案</h3>
+        <h3 class="studio-section-title">创意圣诞树世界</h3>
         <span class="kbd-hint">V</span>
       </div>
-      <div class="scenic-studio-grid" role="group" aria-label="置景美术方案选择">
-        <button type="button" class="scenic-mini-btn is-selected" data-scenic="heritage" aria-pressed="true">
-          <span class="scenic-mini-top"><span aria-hidden="true">🕯</span> 复古百货橱窗</span>
-          <span class="scenic-mini-tag">丝绒古铜 · 礼盒树裙</span>
+      <div class="scenic-studio-grid" role="group" aria-label="创意圣诞树世界选择">
+        <button type="button" class="scenic-mini-btn is-selected" data-scenic="nebula" aria-pressed="true">
+          <span class="scenic-mini-top"><span aria-hidden="true">✨</span> 流光幻彩粒子树</span>
+          <span class="scenic-mini-tag">纯光无实体 · 双螺旋流</span>
         </button>
-        <button type="button" class="scenic-mini-btn" data-scenic="nordic" aria-pressed="false">
-          <span class="scenic-mini-top"><span aria-hidden="true">❄️</span> 北欧极夜雪松</span>
-          <span class="scenic-mini-tag">雾凇白霜 · 静谧黑冰</span>
+        <button type="button" class="scenic-mini-btn" data-scenic="cosmic" aria-pressed="false">
+          <span class="scenic-mini-top"><span aria-hidden="true">🪐</span> 星际天体星盘树</span>
+          <span class="scenic-mini-tag">带环土星 · 黄铜浑天仪</span>
         </button>
-        <button type="button" class="scenic-mini-btn" data-scenic="theatre" aria-pressed="false">
-          <span class="scenic-mini-top"><span aria-hidden="true">🎭</span> 剧院八音盒</span>
-          <span class="scenic-mini-tag">戏剧追光 · 音乐圆台</span>
+        <button type="button" class="scenic-mini-btn" data-scenic="patisserie" aria-pressed="false">
+          <span class="scenic-mini-top"><span aria-hidden="true">🍬</span> 法式甜品马卡龙塔</span>
+          <span class="scenic-mini-tag">夹心马卡龙 · 糖霜姜饼星</span>
         </button>
-        <button type="button" class="scenic-mini-btn" data-scenic="cinema" aria-pressed="false">
-          <span class="scenic-mini-top"><span aria-hidden="true">🎞</span> 电影调光原版</span>
-          <span class="scenic-mini-tag">原版全道具 · 柔化压光</span>
+        <button type="button" class="scenic-mini-btn" data-scenic="origami" aria-pressed="false">
+          <span class="scenic-mini-top"><span aria-hidden="true">🦢</span> 折纸飞鸟与许愿灯</span>
+          <span class="scenic-mini-tag">流光千纸鹤 · 暖烛孔明灯</span>
         </button>
       </div>
     </section>
 
+    <section class="studio-section" aria-label="粒子光色自由定制">
+      <h3 class="studio-section-title">粒子光色自由定制</h3>
+      <div class="color-preset-grid" role="group" aria-label="粒子色彩预设">
+        <button type="button" class="chip-btn is-selected" data-color-preset="cyber-aurora" aria-pressed="true">
+          <span class="theme-dot" style="background: linear-gradient(135deg, #38f9d7, #9d4edd);" aria-hidden="true"></span>
+          极光青紫
+        </button>
+        <button type="button" class="chip-btn" data-color-preset="champagne-gold" aria-pressed="false">
+          <span class="theme-dot" style="background: linear-gradient(135deg, #fff0a8, #ff7b00);" aria-hidden="true"></span>
+          流金琥珀
+        </button>
+        <button type="button" class="chip-btn" data-color-preset="sakura-ice" aria-pressed="false">
+          <span class="theme-dot" style="background: linear-gradient(135deg, #ff75b5, #60a5fa);" aria-hidden="true"></span>
+          樱粉星蓝
+        </button>
+        <button type="button" class="chip-btn" data-color-preset="emerald-firefly" aria-pressed="false">
+          <span class="theme-dot" style="background: linear-gradient(135deg, #7bf1a8, #06b6d4);" aria-hidden="true"></span>
+          翡翠萤火
+        </button>
+        <button type="button" class="chip-btn" data-color-preset="crimson-sunset" aria-pressed="false">
+          <span class="theme-dot" style="background: linear-gradient(135deg, #ffd166, #ef233c);" aria-hidden="true"></span>
+          绯红流霞
+        </button>
+        <button type="button" class="chip-btn" data-color-preset="prism-rainbow" aria-pressed="false">
+          <span class="theme-dot" style="background: conic-gradient(#38f9d7, #60a5fa, #c084fc, #ff75b5, #ffd166, #38f9d7);" aria-hidden="true"></span>
+          幻彩极光
+        </button>
+      </div>
+
+      <div class="color-picker-row">
+        <label class="color-well-label" for="drawer-color-a">
+          <input type="color" id="drawer-color-a" data-particle-color="colorA" value="#38f9d7">
+          <span class="color-well-meta">
+            <span class="color-well-title">主粒子色</span>
+            <span class="color-well-hex" data-color-hex="colorA">#38F9D7</span>
+          </span>
+        </label>
+
+        <label class="color-well-label" for="drawer-color-b">
+          <input type="color" id="drawer-color-b" data-particle-color="colorB" value="#9d4edd">
+          <span class="color-well-meta">
+            <span class="color-well-title">渐变副色</span>
+            <span class="color-well-hex" data-color-hex="colorB">#9D4EDD</span>
+          </span>
+        </label>
+      </div>
+
+      <label class="rainbow-toggle-row" for="drawer-rainbow-toggle">
+        <input type="checkbox" id="drawer-rainbow-toggle" class="brand-checkbox" data-particle-rainbow>
+        <span>🌈 幻彩极光光谱流动</span>
+      </label>
+    </section>
+
     <section class="studio-section">
-      <h3 class="studio-section-title">主题配色微调</h3>
+      <h3 class="studio-section-title">环境天幕氛围</h3>
       <div class="theme-grid">
-        <button type="button" class="chip-btn" data-theme="champagne" aria-pressed="true">
+        <button type="button" class="chip-btn" data-theme="champagne" aria-pressed="false">
           <span class="theme-dot" style="background: #ffd966;" aria-hidden="true"></span>
           香槟暖金
         </button>
-        <button type="button" class="chip-btn" data-theme="aurora" aria-pressed="false">
+        <button type="button" class="chip-btn" data-theme="aurora" aria-pressed="true">
           <span class="theme-dot" style="background: #5ce1e6;" aria-hidden="true"></span>
           极光冰蓝
         </button>
         <button type="button" class="chip-btn" data-theme="crimson" aria-pressed="false">
           <span class="theme-dot" style="background: #ff4d6d;" aria-hidden="true"></span>
-          绯红丝绒
+          绯红甜梦
         </button>
         <button type="button" class="chip-btn" data-theme="emerald" aria-pressed="false">
           <span class="theme-dot" style="background: #38d39f;" aria-hidden="true"></span>
-          皇家祖母绿
+          琉璃翡翠
         </button>
       </div>
     </section>
@@ -513,38 +638,38 @@
     <div id="canvas-container" aria-label="Interactive 3D Christmas Tree Canvas"></div>
 
     <!-- Bottom Mode Switcher -->
-    <nav id="mode-bar" aria-label="Scene display modes">
-      <button type="button" class="mode-btn is-selected" data-mode="TREE" aria-pressed="true" aria-label="Tree Mode">
+    <nav id="mode-bar" aria-label="场景形态切换">
+      <button type="button" class="mode-btn is-selected" data-mode="TREE" aria-pressed="true" aria-label="圣诞树形态">
         <span aria-hidden="true">🎄</span>
-        <span class="mode-label">Tree</span>
+        <span class="mode-label">树形</span>
       </button>
-      <button type="button" class="mode-btn" data-mode="SCATTER" aria-pressed="false" aria-label="Scatter Galaxy Mode">
+      <button type="button" class="mode-btn" data-mode="SCATTER" aria-pressed="false" aria-label="星河散落形态">
         <span aria-hidden="true">✨</span>
-        <span class="mode-label">Galaxy</span>
+        <span class="mode-label">星河</span>
       </button>
-      <button type="button" class="mode-btn" data-mode="FOCUS_RANDOM" aria-pressed="false" aria-label="Focus Photo Mode">
+      <button type="button" class="mode-btn" data-mode="FOCUS_RANDOM" aria-pressed="false" aria-label="相框特写形态">
         <span aria-hidden="true">🔍</span>
-        <span class="mode-label">Focus</span>
+        <span class="mode-label">特写</span>
       </button>
-      <button type="button" class="mode-btn" data-mode="TEXT" aria-pressed="false" aria-label="3D Text Sculpture Mode">
+      <button type="button" class="mode-btn" data-mode="TEXT" aria-pressed="false" aria-label="3D 粒子文字形态">
         <span aria-hidden="true">✦</span>
-        <span class="mode-label">Text</span>
+        <span class="mode-label">文字</span>
       </button>
     </nav>
   </main>
 
   <!-- Live AI Hand Gesture Webcam + Skeleton Overlay -->
-  <aside id="webcam-wrapper" aria-label="Webcam hand gesture preview" hidden>
+  <aside id="webcam-wrapper" aria-label="摄像头手势预览" hidden>
     <video id="webcam" autoplay playsinline muted></video>
     <canvas id="webcam-preview"></canvas>
-    <div id="debug-info">Initializing...</div>
+    <div id="debug-info">正在初始化...</div>
   </aside>
 
   <!-- Floating Status Toast -->
   <div id="status-toast" aria-hidden="true"></div>
 
   <!-- Subtle Restore Button when UI is hidden -->
-  <button type="button" id="restore-ui-btn" aria-label="Show Interface">Show UI (H)</button>
+  <button type="button" id="restore-ui-btn" aria-label="显示界面">显示界面 (H)</button>
 
   <script type="module" src="./src/main.js"></script>
 </body>

@@ -40,7 +40,7 @@ export class AudioSystem {
     });
     this.audioEl.addEventListener('error', () => {
       this.isLoading = false;
-      this.#notify('Audio track unavailable');
+      this.#notify('音频文件无法播放');
     });
   }
 
@@ -121,7 +121,7 @@ export class AudioSystem {
     this.audioEl.src = objectUrl;
     this.audioEl.load();
     await this.play();
-    this.#notify(`Playing: ${this.trackName}`);
+    this.#notify(`正在播放：${this.trackName}`);
   }
 
   update(dt) {

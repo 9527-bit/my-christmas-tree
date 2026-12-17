@@ -73,13 +73,13 @@ export class GestureSystem {
   async start() {
     if (!navigator.mediaDevices?.getUserMedia) {
       this.#showWrapper();
-      this.#setStatus('Camera unavailable (HTTPS required)', true);
+      this.#setStatus('摄像头不可用（需 HTTPS 环境）', true);
       return;
     }
 
     this.isLoading = true;
     this.#showWrapper();
-    this.#setStatus('Loading AI Hand Model...');
+    this.#setStatus('正在加载 AI 手部模型...');
 
     try {
       if (!this.handLandmarker) {
@@ -94,7 +94,7 @@ export class GestureSystem {
         });
       }
 
-      this.#setStatus('Requesting webcam access...');
+      this.#setStatus('正在请求摄像头权限...');
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
         audio: false,
@@ -110,15 +110,15 @@ export class GestureSystem {
       this.isRunning = true;
       this.lastVideoTime = -1;
       this.committedAction = null;
-      this.#setStatus('Webcam active · Show hand');
+      this.#setStatus('摄像头已就绪 · 请展示手势');
       this.#loop();
     } catch (err) {
       this.isLoading = false;
       this.isRunning = false;
       const reason =
         err?.name === 'NotAllowedError'
-          ? 'Camera permission denied'
-          : `Camera error: ${err?.message || 'Unavailable'}`;
+          ? '摄像头权限被拒绝'
+          : `摄像头错误：${err?.message || '不可用'}`;
       this.#setStatus(reason, true);
     }
   }
@@ -139,7 +139,7 @@ export class GestureSystem {
     this.#hideWrapper();
     this.handState.detected = false;
     this.committedAction = null;
-    this.#setStatus('Gesture disabled');
+    this.#setStatus('AI 手势已关闭');
   }
 
   #showWrapper() {
@@ -220,7 +220,7 @@ export class GestureSystem {
       this.candidateAction = null;
       this.candidateFrames = 0;
       this.#clearCanvas();
-      if (this.debugEl) this.debugEl.textContent = 'No hand detected';
+      if (this.debugEl) this.debugEl.textContent = '未检测到手部';
       return;
     }
 
@@ -257,23 +257,23 @@ export class GestureSystem {
     const extensionRatio = avgTipDist / handSize;
 
     let action = 'TREE';
-    let label = '🌲 Tree';
+    let label = '🌲 握拳 · 圣诞树';
 
     if (pinchRatio < 0.34 && noThumbCount > 0) {
       action = 'FOCUS';
-      label = '👌 Pinch · Focus';
+      label = '👌 捏合 · 照片特写';
     } else if (totalFingers === 5 && extensionRatio > 1.48) {
       action = 'SCATTER';
-      label = '🖐 Open · Scatter';
+      label = '🖐 张手 · 漫天星河';
     } else if (noThumbCount === 3) {
       action = 'NUM_3';
-      label = '🤟 3 · Shape 3';
+      label = '🤟 手势 3 · 数字 3';
     } else if (noThumbCount === 2) {
       action = 'NUM_2';
-      label = '✌️ 2 · Shape 2';
+      label = '✌️ 手势 2 · 数字 2';
     } else if (noThumbCount === 1) {
       action = 'NUM_1';
-      label = '☝️ 1 · Shape 1';
+      label = '☝️ 手势 1 · 数字 1';
     }
 
     if (this.debugEl) {

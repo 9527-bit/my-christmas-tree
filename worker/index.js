@@ -8,7 +8,25 @@
  */
 
 const VALID_THEMES = new Set(['champagne', 'aurora', 'crimson', 'emerald']);
-const VALID_SCENIC_STYLES = new Set(['heritage', 'nordic', 'theatre', 'cinema']);
+const VALID_SCENIC_STYLES = new Set(['nebula', 'cosmic', 'patisserie', 'origami']);
+const LEGACY_SCENIC_MAP = {
+  heritage: 'nebula',
+  nordic: 'cosmic',
+  theatre: 'patisserie',
+  cinema: 'origami',
+};
+
+function normalizeScenicStyle(raw) {
+  if (VALID_SCENIC_STYLES.has(raw)) return raw;
+  if (LEGACY_SCENIC_MAP[raw]) return LEGACY_SCENIC_MAP[raw];
+  return 'nebula';
+}
+
+function cleanHexColor(value, fallback = '') {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toLowerCase() : fallback;
+}
 const ALLOWED_MIME = new Map([
   ['image/jpeg', 'jpg'],
   ['image/webp', 'webp'],
@@ -110,13 +128,16 @@ async function handleCreateGift(request, env, ctx) {
   const message = cleanText(
     form.get('message'),
     180,
-    'Wishing you warmth, starlight, and joy this Christmas & New Year!'
+    '愿星光与温暖伴你度过美好的圣诞与新年！'
   );
   const sculptText = cleanText(form.get('sculptText'), 12, recipient || '2026');
-  const rawScenic = cleanText(form.get('scenicStyle'), 16, 'heritage');
-  const scenicStyle = VALID_SCENIC_STYLES.has(rawScenic) ? rawScenic : 'heritage';
-  const rawTheme = cleanText(form.get('theme'), 16, 'champagne');
-  const theme = VALID_THEMES.has(rawTheme) ? rawTheme : 'champagne';
+  const rawScenic = cleanText(form.get('scenicStyle'), 16, 'nebula');
+  const scenicStyle = normalizeScenicStyle(rawScenic);
+  const rawTheme = cleanText(form.get('theme'), 16, 'aurora');
+  const theme = VALID_THEMES.has(rawTheme) ? rawTheme : 'aurora';
+  const particleColorA = cleanHexColor(form.get('particleColorA'), '#38f9d7');
+  const particleColorB = cleanHexColor(form.get('particleColorB'), '#9d4edd');
+  const particleRainbow = form.get('particleRainbow') === 'true';
 
   let captions = [];
   try {
@@ -182,6 +203,9 @@ async function handleCreateGift(request, env, ctx) {
     sculptText,
     scenicStyle,
     theme,
+    particleColorA,
+    particleColorB,
+    particleRainbow,
     photos: uploadedPhotos,
     createdAt: new Date().toISOString(),
   };

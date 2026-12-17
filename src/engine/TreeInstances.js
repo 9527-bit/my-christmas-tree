@@ -1,15 +1,31 @@
 /**
- * High-performance InstancedMesh Christmas Tree Engine — Scenic Designer Edition
- * - Supports 4 real-time morphing Scenic Set Designs (Heritage, Nordic, Theatre, Cinema)
- * - Physical Sheen Velvet, Brushed Aged Brass, Frost-Tipped Nordic Pine & Matte Porcelain
- * - Dynamic Tree-Skirt Gift Pile clustering around the base pedestal
- * - Dual Crown Toppers: Classic Beveled Star & 8-Pointed Moravian Bethlehem Star
+ * Avant-Garde Multi-World InstancedMesh Christmas Tree Engine (4.0 Creative Edition)
+ * Zero traditional pine branches, square presents, or candy canes!
+ * Dynamically morphs and renders 4 imaginative tree compositions:
+ * - `nebula`     : Pure Photonic Light-Particle Tree (meshes dissolve to zero; pure GPU light!)
+ * - `cosmic`     : Ringed Mini-Saturns + Golden Crescent Moons + Brass Astrolabes + Star-Crystals
+ * - `patisserie` : Double-Shell French Macarons + Gingerbread Cookie Stars + Caramel Puffs + Meringues
+ * - `origami`    : Folded Origami Paper Cranes + Glowing Sky Wish Lanterns + Stained Glass + Lucky Stars
  */
 
 import * as THREE from 'three';
-import { CONFIG, SCENIC_PRESETS, THEMES } from '../config.js';
+import { CONFIG, SCENIC_PRESETS, THEMES, normalizeScenicId } from '../config.js';
 import { damp, dampAlpha, sampleScatterPoint, sampleTreeConePoint } from '../utils/math.js';
-import { createCandyCaneTexture } from '../utils/textures.js';
+import {
+  createAstrolabeGyroGeometry,
+  createCrescentMoonGeometry,
+  createGingerbreadStarGeometry,
+  createLuckyPaperStarGeometry,
+  createMacaronCreamGeometry,
+  createMacaronShellsGeometry,
+  createMeringueDropGeometry,
+  createMeteoriteCrystalGeometry,
+  createOrigamiCraneGeometry,
+  createProfiteroleGeometry,
+  createSaturnRingGeometry,
+  createSkyLanternGeometry,
+  createStainedGlassDiamondGeometry,
+} from './CreativeGeometries.js';
 
 const _pos = new THREE.Vector3();
 const _target = new THREE.Vector3();
@@ -18,341 +34,429 @@ const _euler = new THREE.Euler();
 const _quat = new THREE.Quaternion();
 const _mat4 = new THREE.Matrix4();
 const _color = new THREE.Color();
-const _frostColor = new THREE.Color(0xdbeaf4);
 
 export class TreeInstances {
-  constructor(parentGroup, maxAnisotropy = 4) {
+  constructor(parentGroup) {
     this.parentGroup = parentGroup;
     this.group = new THREE.Group();
     this.parentGroup.add(this.group);
 
     this.currentThemeId = CONFIG.defaults.theme;
     this.currentScenicId = CONFIG.defaults.scenicStyle;
+    this.totalCount = CONFIG.counts.worldItems;
 
-    this.candyTexture = createCandyCaneTexture(maxAnisotropy);
-    this.batches = [];
-    this.totalCount = 0;
     this.vortexImpulse = 0;
     this.lastMode = 'TREE';
 
-    this.#initBatches();
-    this.#initStarTopper();
+    // Smooth per-world visibility cross-fade weights (0..1)
+    this.worldWeights = {
+      cosmic: 0,
+      patisserie: 0,
+      origami: 0,
+    };
+
+    this.#initSharedKinematics();
+    this.#initCosmicWorld();
+    this.#initPatisserieWorld();
+    this.#initOrigamiWorld();
+    this.#initCrownToppers();
+
     this.applyScenicPreset(this.currentScenicId, true);
     this.applyTheme(this.currentThemeId);
   }
 
-  #initBatches() {
-    const c = CONFIG.counts;
-    const total =
-      c.foliage + c.presents + c.goldBaubles + c.accentBaubles + c.crystals + c.candyCanes;
-    this.totalCount = total;
+  /* --------------------------------------------------------------------------
+   * Shared Kinematic State for 1,480 Sculptural Particles
+   * Slices:
+   * - Slot A (0..379,   380 items): Saturns / Macarons / Origami Cranes
+   * - Slot B (380..719, 340 items): Crescent Moons / Gingerbread Stars / Sky Lanterns
+   * - Slot C (720..1079,360 items): Astrolabe Gyros / Caramel Puffs / Stained Glass
+   * - Slot D (1080..1479,400 items): Meteorite Crystals / Meringue Drops / Lucky Paper Stars
+   * ----------------------------------------------------------------------- */
+  #initSharedKinematics() {
+    const total = this.totalCount;
+    this.slices = [
+      { id: 0, offset: 0, count: 380, radialBias: 1.0, layerFactor: 0.45, scaleRange: [0.68, 1.15] },
+      { id: 1, offset: 380, count: 340, radialBias: 1.05, layerFactor: 0.3, scaleRange: [0.65, 1.12] },
+      { id: 2, offset: 720, count: 360, radialBias: 0.94, layerFactor: 0.4, scaleRange: [0.62, 1.08] },
+      { id: 3, offset: 1080, count: 400, radialBias: 0.98, layerFactor: 0.25, scaleRange: [0.58, 1.04] },
+    ];
 
     this.curPos = new Float32Array(total * 3);
-    this.conePos = new Float32Array(total * 3);
     this.treePos = new Float32Array(total * 3);
     this.scatterPos = new Float32Array(total * 3);
     this.textPos = new Float32Array(total * 3);
     this.rot = new Float32Array(total * 3);
     this.spin = new Float32Array(total * 3);
     this.baseScale = new Float32Array(total);
-    this.treeScaleMult = new Float32Array(total);
     this.curScale = new Float32Array(total);
     this.phase = new Float32Array(total);
-    this.kind = new Uint8Array(total);
-
-    this.skirtPos = new Float32Array(c.presents * 3);
-    this.isGroundedGift = new Uint8Array(c.presents);
-
-    const foliageGeo = new THREE.ConeGeometry(0.46, 0.92, 6);
-    const presentBoxGeo = new THREE.BoxGeometry(0.56, 0.56, 0.56);
-    const ribbonVGeo = new THREE.BoxGeometry(0.585, 0.585, 0.085);
-    const ribbonHGeo = new THREE.BoxGeometry(0.085, 0.585, 0.585);
-    const baubleGeo = new THREE.SphereGeometry(0.44, 18, 14);
-    const crystalGeo = new THREE.OctahedronGeometry(0.36, 0);
-
-    const caneCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.52, 0),
-      new THREE.Vector3(0, 0.3, 0),
-      new THREE.Vector3(0.12, 0.52, 0),
-      new THREE.Vector3(0.32, 0.42, 0),
-    ]);
-    const candyGeo = new THREE.TubeGeometry(caneCurve, 20, 0.085, 10, false);
-
-    this.materials = {
-      foliage: new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.8,
-        metalness: 0.05,
-        envMapIntensity: 0.42,
-      }),
-      presentBody: new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.64,
-        metalness: 0.08,
-        envMapIntensity: 0.5,
-      }),
-      presentRibbon: new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.28,
-        metalness: 0.78,
-        envMapIntensity: 0.65,
-      }),
-      goldBauble: new THREE.MeshStandardMaterial({
-        color: THEMES.champagne.gold,
-        metalness: 0.86,
-        roughness: 0.33,
-        envMapIntensity: 0.68,
-      }),
-      accentBauble: new THREE.MeshPhysicalMaterial({
-        color: THEMES.champagne.accent,
-        metalness: 0.06,
-        roughness: 0.72,
-        clearcoat: 0.04,
-        clearcoatRoughness: 0.14,
-        sheen: 1.0,
-        sheenRoughness: 0.35,
-        sheenColor: new THREE.Color(0xffd6dc),
-        envMapIntensity: 0.5,
-      }),
-      crystal: new THREE.MeshPhysicalMaterial({
-        color: THEMES.champagne.crystal,
-        emissive: THEMES.champagne.gold,
-        emissiveIntensity: 0.08,
-        metalness: 0.18,
-        roughness: 0.14,
-        clearcoat: 0.9,
-        envMapIntensity: 0.8,
-      }),
-      candy: new THREE.MeshPhysicalMaterial({
-        map: this.candyTexture,
-        roughness: 0.26,
-        metalness: 0.06,
-        clearcoat: 0.75,
-        clearcoatRoughness: 0.12,
-        emissive: 0x555555,
-        emissiveMap: this.candyTexture,
-        emissiveIntensity: 0.03,
-        envMapIntensity: 0.55,
-      }),
-    };
-
-    this.foliageMesh = new THREE.InstancedMesh(foliageGeo, this.materials.foliage, c.foliage);
-    this.presentBodyMesh = new THREE.InstancedMesh(presentBoxGeo, this.materials.presentBody, c.presents);
-    this.presentRibbonVMesh = new THREE.InstancedMesh(ribbonVGeo, this.materials.presentRibbon, c.presents);
-    this.presentRibbonHMesh = new THREE.InstancedMesh(ribbonHGeo, this.materials.presentRibbon, c.presents);
-    this.goldBaubleMesh = new THREE.InstancedMesh(baubleGeo, this.materials.goldBauble, c.goldBaubles);
-    this.accentBaubleMesh = new THREE.InstancedMesh(baubleGeo, this.materials.accentBauble, c.accentBaubles);
-    this.crystalMesh = new THREE.InstancedMesh(crystalGeo, this.materials.crystal, c.crystals);
-    this.candyMesh = new THREE.InstancedMesh(candyGeo, this.materials.candy, c.candyCanes);
-
-    const allMeshes = [
-      this.foliageMesh,
-      this.presentBodyMesh,
-      this.presentRibbonVMesh,
-      this.presentRibbonHMesh,
-      this.goldBaubleMesh,
-      this.accentBaubleMesh,
-      this.crystalMesh,
-      this.candyMesh,
-    ];
-    for (const m of allMeshes) {
-      m.frustumCulled = false;
-      this.group.add(m);
-    }
-
-    let offset = 0;
-    const registerBatch = (kindId, count, meshes, opts) => {
-      const entry = { kindId, offset, count, meshes, ...opts };
-      this.batches.push(entry);
-      offset += count;
-      return entry;
-    };
-
-    this.foliageBatch = registerBatch(0, c.foliage, [this.foliageMesh], {
-      radialBias: 0.85,
-      layerFactor: 1.0,
-      scaleRange: [0.72, 1.42],
-      spinScale: 1.1,
-    });
-    this.presentBatch = registerBatch(
-      1,
-      c.presents,
-      [this.presentBodyMesh, this.presentRibbonVMesh, this.presentRibbonHMesh],
-      {
-        radialBias: 1.02,
-        layerFactor: 0.35,
-        scaleRange: [0.46, 0.86],
-        spinScale: 1.6,
-      }
-    );
-    this.goldBatch = registerBatch(2, c.goldBaubles, [this.goldBaubleMesh], {
-      radialBias: 1.05,
-      layerFactor: 0.22,
-      scaleRange: [0.34, 0.72],
-      spinScale: 2.0,
-    });
-    this.accentBatch = registerBatch(3, c.accentBaubles, [this.accentBaubleMesh], {
-      radialBias: 1.07,
-      layerFactor: 0.22,
-      scaleRange: [0.36, 0.74],
-      spinScale: 2.0,
-    });
-    this.crystalBatch = registerBatch(4, c.crystals, [this.crystalMesh], {
-      radialBias: 1.1,
-      layerFactor: 0.16,
-      scaleRange: [0.32, 0.68],
-      spinScale: 2.6,
-    });
-    this.candyBatch = registerBatch(5, c.candyCanes, [this.candyMesh], {
-      radialBias: 1.08,
-      layerFactor: 0.12,
-      scaleRange: [0.48, 0.86],
-      spinScale: 1.8,
-    });
+    this.tangentAngle = new Float32Array(total);
 
     const { height, radius } = CONFIG.tree;
-    for (const batch of this.batches) {
-      for (let localIdx = 0; localIdx < batch.count; localIdx++) {
-        const i = batch.offset + localIdx;
+    for (const slice of this.slices) {
+      for (let local = 0; local < slice.count; local++) {
+        const i = slice.offset + local;
         const i3 = i * 3;
-        this.kind[i] = batch.kindId;
 
-        sampleTreeConePoint(_pos, localIdx, batch.count, height, radius, batch.radialBias, batch.layerFactor);
-        this.conePos[i3] = _pos.x;
-        this.conePos[i3 + 1] = _pos.y;
-        this.conePos[i3 + 2] = _pos.z;
-
+        sampleTreeConePoint(_pos, local, slice.count, height, radius, slice.radialBias, slice.layerFactor);
         this.treePos[i3] = _pos.x;
         this.treePos[i3 + 1] = _pos.y;
         this.treePos[i3 + 2] = _pos.z;
+
+        // Tangent heading around tree axis (so origami birds bank along an upward spiral flight path!)
+        this.tangentAngle[i] = Math.atan2(_pos.x, _pos.z) + Math.PI * 0.5;
 
         sampleScatterPoint(_target, 10, 24);
         this.scatterPos[i3] = _target.x;
         this.scatterPos[i3 + 1] = _target.y;
         this.scatterPos[i3 + 2] = _target.z;
 
-        this.curPos[i3] = _pos.x * 1.18;
+        this.curPos[i3] = _pos.x * 1.15;
         this.curPos[i3 + 1] = _pos.y;
-        this.curPos[i3 + 2] = _pos.z * 1.18;
+        this.curPos[i3 + 2] = _pos.z * 1.15;
 
-        this.rot[i3] = Math.random() * Math.PI * 2;
+        this.rot[i3] = (Math.random() - 0.5) * 0.6;
         this.rot[i3 + 1] = Math.random() * Math.PI * 2;
-        this.rot[i3 + 2] = Math.random() * Math.PI * 2;
+        this.rot[i3 + 2] = (Math.random() - 0.5) * 0.6;
 
-        const sp = batch.spinScale;
-        this.spin[i3] = (Math.random() - 0.5) * sp;
-        this.spin[i3 + 1] = (Math.random() - 0.5) * sp;
-        this.spin[i3 + 2] = (Math.random() - 0.5) * sp;
+        this.spin[i3] = (Math.random() - 0.5) * 1.5;
+        this.spin[i3 + 1] = (Math.random() - 0.5) * 1.8;
+        this.spin[i3 + 2] = (Math.random() - 0.5) * 1.5;
 
-        const [minS, maxS] = batch.scaleRange;
+        const [minS, maxS] = slice.scaleRange;
         const s = minS + Math.random() * (maxS - minS);
         this.baseScale[i] = s;
-        this.treeScaleMult[i] = 1.0;
         this.curScale[i] = s;
         this.phase[i] = Math.random() * Math.PI * 2;
       }
     }
+  }
 
-    // Precompute artistic Tree-Skirt Gift Pile coordinates around the pedestal floor
-    const floorY = -height * 0.5 - 0.85;
-    const goldenAngle = 2.399963229728653;
-    for (let p = 0; p < c.presents; p++) {
-      const globalIdx = this.presentBatch.offset + p;
-      const boxHalf = 0.28 * this.baseScale[globalIdx] * 1.1;
-      const p3 = p * 3;
-      const u = (p + 0.5) / c.presents;
-      const isSecondTier = p % 5 === 0;
-      const rRing = isSecondTier
-        ? 2.2 + Math.sqrt(u) * 4.9 + (Math.random() - 0.5) * 0.45
-        : 2.3 + Math.sqrt(u) * 7.8 + (Math.random() - 0.5) * 0.55;
-      const ang = p * goldenAngle + (Math.random() - 0.5) * 0.28;
+  /* --------------------------------------------------------------------------
+   * WORLD 2: 🪐 Cosmic Orrery (星际天体星盘树)
+   * ----------------------------------------------------------------------- */
+  #initCosmicWorld() {
+    this.cosmicGroup = new THREE.Group();
+    this.group.add(this.cosmicGroup);
 
-      this.skirtPos[p3] = Math.cos(ang) * rRing;
-      this.skirtPos[p3 + 1] = floorY + boxHalf + (isSecondTier ? 0.52 : 0.02);
-      this.skirtPos[p3 + 2] = Math.sin(ang) * rRing;
+    const [s0, s1, s2, s3] = this.slices;
+
+    const planetCoreGeo = new THREE.SphereGeometry(0.32, 18, 14);
+    const planetRingGeo = createSaturnRingGeometry();
+    const moonGeo = createCrescentMoonGeometry();
+    const gyroGeo = createAstrolabeGyroGeometry();
+    const crystalGeo = createMeteoriteCrystalGeometry();
+
+    this.cosmicMats = {
+      planet: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.26,
+        metalness: 0.35,
+        clearcoat: 0.75,
+        envMapIntensity: 0.85,
+      }),
+      ring: new THREE.MeshStandardMaterial({
+        color: 0xf6d88b,
+        side: THREE.DoubleSide,
+        roughness: 0.32,
+        metalness: 0.82,
+        transparent: true,
+        opacity: 0.86,
+      }),
+      moon: new THREE.MeshStandardMaterial({
+        color: 0xffe394,
+        emissive: 0xffaa33,
+        emissiveIntensity: 0.16,
+        metalness: 0.9,
+        roughness: 0.2,
+        envMapIntensity: 0.9,
+      }),
+      gyro: new THREE.MeshStandardMaterial({
+        color: 0xd9a84e,
+        metalness: 0.92,
+        roughness: 0.26,
+        envMapIntensity: 0.8,
+      }),
+      crystal: new THREE.MeshPhysicalMaterial({
+        color: 0xdbeafe,
+        emissive: 0x60a5fa,
+        emissiveIntensity: 0.22,
+        metalness: 0.15,
+        roughness: 0.08,
+        clearcoat: 1.0,
+      }),
+    };
+
+    this.cosmicSlots = [
+      [
+        new THREE.InstancedMesh(planetCoreGeo, this.cosmicMats.planet, s0.count),
+        new THREE.InstancedMesh(planetRingGeo, this.cosmicMats.ring, s0.count),
+      ],
+      [new THREE.InstancedMesh(moonGeo, this.cosmicMats.moon, s1.count)],
+      [new THREE.InstancedMesh(gyroGeo, this.cosmicMats.gyro, s2.count)],
+      [new THREE.InstancedMesh(crystalGeo, this.cosmicMats.crystal, s3.count)],
+    ];
+
+    const planetPalette = [0x3b82f6, 0xf4c06a, 0xa78bfa, 0x38bdf8, 0xf472b6];
+    for (let i = 0; i < s0.count; i++) {
+      _color.setHex(planetPalette[i % planetPalette.length]);
+      this.cosmicSlots[0][0].setColorAt(i, _color);
     }
+    this.cosmicSlots[0][0].instanceColor.needsUpdate = true;
 
-    this.presentVariants = new Uint8Array(c.presents);
-    for (let i = 0; i < c.presents; i++) {
-      this.presentVariants[i] = i % 3;
+    for (const arr of this.cosmicSlots) {
+      for (const m of arr) {
+        m.frustumCulled = false;
+        this.cosmicGroup.add(m);
+      }
     }
   }
 
-  #initStarTopper() {
+  /* --------------------------------------------------------------------------
+   * WORLD 3: 🍬 French Patisserie Tower (法式甜品马卡龙塔)
+   * ----------------------------------------------------------------------- */
+  #initPatisserieWorld() {
+    this.patisserieGroup = new THREE.Group();
+    this.group.add(this.patisserieGroup);
+
+    const [s0, s1, s2, s3] = this.slices;
+
+    const macaronShellGeo = createMacaronShellsGeometry();
+    const macaronCreamGeo = createMacaronCreamGeometry();
+    const gingerStarGeo = createGingerbreadStarGeometry();
+    const profiteroleGeo = createProfiteroleGeometry();
+    const meringueGeo = createMeringueDropGeometry();
+
+    this.patisserieMats = {
+      macaronShell: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.42,
+        metalness: 0.02,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.25,
+        sheen: 0.6,
+        sheenColor: new THREE.Color(0xfff5f8),
+      }),
+      macaronCream: new THREE.MeshStandardMaterial({
+        color: 0xfff9f0,
+        roughness: 0.55,
+        metalness: 0.02,
+      }),
+      gingerbread: new THREE.MeshStandardMaterial({
+        color: 0xb5632f,
+        roughness: 0.78,
+        metalness: 0.04,
+      }),
+      profiterole: new THREE.MeshPhysicalMaterial({
+        color: 0xd98a3c,
+        emissive: 0x5c2b08,
+        emissiveIntensity: 0.1,
+        roughness: 0.22,
+        metalness: 0.12,
+        clearcoat: 0.92,
+        clearcoatRoughness: 0.1,
+      }),
+      meringue: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.38,
+        metalness: 0.05,
+        sheen: 0.85,
+        sheenColor: new THREE.Color(0xffe4ec),
+      }),
+    };
+
+    this.patisserieSlots = [
+      [
+        new THREE.InstancedMesh(macaronShellGeo, this.patisserieMats.macaronShell, s0.count),
+        new THREE.InstancedMesh(macaronCreamGeo, this.patisserieMats.macaronCream, s0.count),
+      ],
+      [new THREE.InstancedMesh(gingerStarGeo, this.patisserieMats.gingerbread, s1.count)],
+      [new THREE.InstancedMesh(profiteroleGeo, this.patisserieMats.profiterole, s2.count)],
+      [new THREE.InstancedMesh(meringueGeo, this.patisserieMats.meringue, s3.count)],
+    ];
+
+    // Parisian pastel macaron palette: Rose Raspberry, Pistachio, Vanilla Gold, Lavender, Apricot
+    const macaronPalette = [0xf48fb1, 0xa5d6a7, 0xffe082, 0xd1b3ff, 0xffab91, 0x80deea];
+    for (let i = 0; i < s0.count; i++) {
+      _color.setHex(macaronPalette[i % macaronPalette.length]);
+      this.patisserieSlots[0][0].setColorAt(i, _color);
+    }
+    this.patisserieSlots[0][0].instanceColor.needsUpdate = true;
+
+    const meringuePalette = [0xfff8f0, 0xffd6e0, 0xfff0b8];
+    for (let i = 0; i < s3.count; i++) {
+      _color.setHex(meringuePalette[i % meringuePalette.length]);
+      this.patisserieSlots[3][0].setColorAt(i, _color);
+    }
+    this.patisserieSlots[3][0].instanceColor.needsUpdate = true;
+
+    for (const arr of this.patisserieSlots) {
+      for (const m of arr) {
+        m.frustumCulled = false;
+        this.patisserieGroup.add(m);
+      }
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * WORLD 4: 🦢 Origami Cranes & Sky Lanterns (折纸飞鸟与许愿灯树)
+   * ----------------------------------------------------------------------- */
+  #initOrigamiWorld() {
+    this.origamiGroup = new THREE.Group();
+    this.group.add(this.origamiGroup);
+
+    const [s0, s1, s2, s3] = this.slices;
+
+    const craneGeo = createOrigamiCraneGeometry();
+    const lanternGeo = createSkyLanternGeometry();
+    const glassGeo = createStainedGlassDiamondGeometry();
+    const luckyStarGeo = createLuckyPaperStarGeometry();
+
+    this.origamiMats = {
+      crane: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+        flatShading: true,
+        roughness: 0.48,
+        metalness: 0.08,
+        sheen: 0.9,
+        sheenColor: new THREE.Color(0xfff3d1),
+        emissive: 0xffe4b5,
+        emissiveIntensity: 0.08,
+      }),
+      lantern: new THREE.MeshStandardMaterial({
+        color: 0xffdca8,
+        emissive: 0xff8c24,
+        emissiveIntensity: 0.72,
+        roughness: 0.65,
+        metalness: 0.05,
+      }),
+      glass: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.1,
+        metalness: 0.15,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.88,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.12,
+      }),
+      luckyStar: new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.45,
+        metalness: 0.25,
+      }),
+    };
+
+    this.origamiSlots = [
+      [new THREE.InstancedMesh(craneGeo, this.origamiMats.crane, s0.count)],
+      [new THREE.InstancedMesh(lanternGeo, this.origamiMats.lantern, s1.count)],
+      [new THREE.InstancedMesh(glassGeo, this.origamiMats.glass, s2.count)],
+      [new THREE.InstancedMesh(luckyStarGeo, this.origamiMats.luckyStar, s3.count)],
+    ];
+
+    // Washi origami crane colors: Pearl White, Gold Foil, Sakura Blush, Celadon Jade
+    const cranePalette = [0xfffcf5, 0xfbe29d, 0xffd1dc, 0xb8f2e6, 0xffe5b4];
+    for (let i = 0; i < s0.count; i++) {
+      _color.setHex(cranePalette[i % cranePalette.length]);
+      this.origamiSlots[0][0].setColorAt(i, _color);
+    }
+    this.origamiSlots[0][0].instanceColor.needsUpdate = true;
+
+    // Stained glass jewel tones
+    const glassPalette = [0x38bdf8, 0xfb7185, 0xfbbf24, 0x34d399, 0xc084fc];
+    for (let i = 0; i < s2.count; i++) {
+      _color.setHex(glassPalette[i % glassPalette.length]);
+      this.origamiSlots[2][0].setColorAt(i, _color);
+    }
+    this.origamiSlots[2][0].instanceColor.needsUpdate = true;
+
+    const starPalette = [0xffe58f, 0xffcad4, 0xbde0fe, 0xd8f3dc];
+    for (let i = 0; i < s3.count; i++) {
+      _color.setHex(starPalette[i % starPalette.length]);
+      this.origamiSlots[3][0].setColorAt(i, _color);
+    }
+    this.origamiSlots[3][0].instanceColor.needsUpdate = true;
+
+    for (const arr of this.origamiSlots) {
+      for (const m of arr) {
+        m.frustumCulled = false;
+        this.origamiGroup.add(m);
+      }
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * World-Specific Crown Toppers:
+   * - `nebula`     : Pure Photonic Supernova Shader Rays (no solid metal mesh!)
+   * - `cosmic`     : Counter-Rotating Brass Armillary Solar Astrolabe
+   * - `patisserie` : Spun-Caramel Golden Sugar Star
+   * - `origami`    : 8-Pointed Folded Origami Paper Star
+   * ----------------------------------------------------------------------- */
+  #initCrownToppers() {
     this.starGroup = new THREE.Group();
-    this.starGroup.position.set(0, CONFIG.tree.height * 0.5 + 1.35, 0);
-
-    // 1) Classic 5-pointed Heritage Beveled Star
-    const classicShape = new THREE.Shape();
-    const spikes5 = 5;
-    for (let i = 0; i < spikes5 * 2; i++) {
-      const angle = (i * Math.PI) / spikes5 + Math.PI / 2;
-      const r = i % 2 === 0 ? 1.52 : 0.66;
-      const x = Math.cos(angle) * r;
-      const y = Math.sin(angle) * r;
-      if (i === 0) classicShape.moveTo(x, y);
-      else classicShape.lineTo(x, y);
-    }
-    classicShape.closePath();
-
-    const classicGeo = new THREE.ExtrudeGeometry(classicShape, {
-      depth: 0.22,
-      bevelEnabled: true,
-      bevelThickness: 0.13,
-      bevelSize: 0.11,
-      bevelSegments: 3,
-    });
-    classicGeo.center();
-
-    // 2) Slender 8-pointed Moravian / Bethlehem Star (Nordic Ice & Nutcracker Stage)
-    const moravianShape = new THREE.Shape();
-    const spikes8 = 8;
-    for (let i = 0; i < spikes8 * 2; i++) {
-      const angle = (i * Math.PI) / spikes8 + Math.PI / 2;
-      const isTip = i % 2 === 0;
-      const isCardinal = i % 4 === 0;
-      const r = isTip ? (isCardinal ? 1.82 : 1.18) : 0.36;
-      const x = Math.cos(angle) * r;
-      const y = Math.sin(angle) * r;
-      if (i === 0) moravianShape.moveTo(x, y);
-      else moravianShape.lineTo(x, y);
-    }
-    moravianShape.closePath();
-
-    const moravianGeo = new THREE.ExtrudeGeometry(moravianShape, {
-      depth: 0.18,
-      bevelEnabled: true,
-      bevelThickness: 0.12,
-      bevelSize: 0.08,
-      bevelSegments: 2,
-    });
-    moravianGeo.center();
+    this.starGroup.position.set(0, CONFIG.tree.height * 0.5 + 1.45, 0);
 
     this.starMat = new THREE.MeshStandardMaterial({
       color: 0xffe49c,
       emissive: 0xffb703,
-      emissiveIntensity: 0.78,
-      metalness: 0.92,
-      roughness: 0.16,
-      envMapIntensity: 0.75,
+      emissiveIntensity: 0.72,
+      metalness: 0.9,
+      roughness: 0.18,
     });
 
-    this.classicStarMesh = new THREE.Mesh(classicGeo, this.starMat);
-    this.classicStarMesh.scale.setScalar(0.68);
-    this.moravianStarMesh = new THREE.Mesh(moravianGeo, this.starMat);
-    this.moravianStarMesh.scale.setScalar(0.001);
-    this.starGroup.add(this.classicStarMesh, this.moravianStarMesh);
+    // 1. Cosmic Armillary Solar Astrolabe Topper
+    this.astrolabeTopper = new THREE.Group();
+    const sunCore = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), this.starMat);
+    this.astroRing1 = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.055, 10, 42), this.starMat);
+    this.astroRing2 = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.045, 10, 48), this.starMat);
+    this.astroRing2.rotation.x = Math.PI * 0.35;
+    this.astrolabeTopper.add(sunCore, this.astroRing1, this.astroRing2);
 
-    const haloGeo = new THREE.PlaneGeometry(5.0, 5.0);
+    // 2. Patisserie Rounded Spun-Sugar Star Topper
+    const sugarStarGeo = createGingerbreadStarGeometry();
+    sugarStarGeo.scale(2.8, 2.8, 2.2);
+    this.sugarTopper = new THREE.Mesh(sugarStarGeo, this.starMat);
+
+    // 3. Origami 8-Pointed Folded Paper Windmill Star Topper
+    const origamiShape = new THREE.Shape();
+    for (let i = 0; i < 16; i++) {
+      const angle = (i * Math.PI) / 8 + Math.PI / 2;
+      const isTip = i % 2 === 0;
+      const r = isTip ? (i % 4 === 0 ? 1.75 : 1.15) : 0.38;
+      const x = Math.cos(angle) * r;
+      const y = Math.sin(angle) * r;
+      if (i === 0) origamiShape.moveTo(x, y);
+      else origamiShape.lineTo(x, y);
+    }
+    origamiShape.closePath();
+    const origamiTopperGeo = new THREE.ExtrudeGeometry(origamiShape, {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.12,
+      bevelSize: 0.06,
+      bevelSegments: 1,
+    });
+    origamiTopperGeo.center();
+    this.origamiTopper = new THREE.Mesh(origamiTopperGeo, this.starMat);
+    this.origamiTopper.scale.setScalar(0.72);
+
+    this.starGroup.add(this.astrolabeTopper, this.sugarTopper, this.origamiTopper);
+
+    // 4. Photonic Supernova Halo Shader (Hero crown in `nebula` mode & soft aura in others)
+    const haloGeo = new THREE.PlaneGeometry(6.4, 6.4);
     this.starHaloMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
-        uColor: { value: new THREE.Color(THEMES.champagne.gold) },
+        uColorA: { value: new THREE.Color(CONFIG.defaults.particleColorA) },
+        uColorB: { value: new THREE.Color(CONFIG.defaults.particleColorB) },
+        uRainbow: { value: 0 },
         uPulse: { value: 0 },
-        uOpacity: { value: 0.38 },
+        uOpacity: { value: 0.72 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -364,17 +468,31 @@ export class TreeInstances {
       fragmentShader: /* glsl */ `
         varying vec2 vUv;
         uniform float uTime;
-        uniform vec3 uColor;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        uniform float uRainbow;
         uniform float uPulse;
         uniform float uOpacity;
+
+        vec3 spectral(float t) {
+          return 0.55 + 0.45 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+        }
+
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
           float d = length(p);
-          float core = exp(-d * 4.8);
+          float core = exp(-d * 5.2);
           float angle = atan(p.y, p.x);
-          float rays = pow(abs(cos(angle * 4.0 + uTime * 0.32)), 7.0) * exp(-d * 2.9) * 0.45;
-          float alpha = clamp((core + rays) * uOpacity * (1.0 + uPulse * 0.45), 0.0, 0.85) * smoothstep(1.0, 0.25, d);
-          gl_FragColor = vec4(uColor * (0.95 + uPulse * 0.35), alpha);
+          float rays8 = pow(abs(cos(angle * 4.0 + uTime * 0.35)), 10.0) * exp(-d * 2.6) * 0.68;
+          float rays4 = pow(abs(cos(angle * 2.0 - uTime * 0.2)), 18.0) * exp(-d * 2.0) * 0.55;
+
+          vec3 baseCol = mix(uColorB, uColorA, clamp(core * 1.4, 0.0, 1.0));
+          if (uRainbow > 0.5) {
+            baseCol = mix(baseCol, spectral(uTime * 0.12 + d * 0.5), 0.75);
+          }
+
+          float alpha = clamp((core + rays8 + rays4) * uOpacity * (1.0 + uPulse * 0.5), 0.0, 0.95) * smoothstep(1.0, 0.18, d);
+          gl_FragColor = vec4(baseCol * (1.1 + core * 0.6 + uPulse * 0.4), alpha);
         }
       `,
     });
@@ -383,9 +501,6 @@ export class TreeInstances {
     this.group.add(this.starGroup);
   }
 
-  /**
-   * Trigger a celebratory scatter-to-tree burst (used when unwrapping a gift card!)
-   */
   triggerUnwrapBurst() {
     for (let i = 0; i < this.totalCount; i++) {
       const i3 = i * 3;
@@ -397,196 +512,47 @@ export class TreeInstances {
   }
 
   applyScenicPreset(scenicId, immediate = false) {
-    const preset = SCENIC_PRESETS[scenicId] ?? SCENIC_PRESETS.heritage;
-    this.currentScenicId = preset.id;
-    const L = preset.layout;
-    const M = preset.materials;
-
-    // 1. Update per-batch scale multipliers & gift floor/tree spatial distribution
-    for (const batch of this.batches) {
-      const { offset, count, kindId } = batch;
-      for (let localIdx = 0; localIdx < count; localIdx++) {
-        const i = offset + localIdx;
-        const i3 = i * 3;
-
-        if (kindId === 0) {
-          this.treeScaleMult[i] = L.foliageScale;
-        } else if (kindId === 1) {
-          // Coprime permutation ensures remaining tree gifts stay evenly spread across all heights
-          const rank = ((localIdx * 197) % count) / count;
-          const p3 = localIdx * 3;
-
-          if (rank < L.hiddenGiftRatio) {
-            this.isGroundedGift[localIdx] = 0;
-            this.treePos[i3] = 0;
-            this.treePos[i3 + 1] = this.conePos[i3 + 1] * 0.5;
-            this.treePos[i3 + 2] = 0;
-            this.treeScaleMult[i] = 0.001;
-          } else if (rank < L.hiddenGiftRatio + L.skirtGiftRatio) {
-            this.isGroundedGift[localIdx] = 1;
-            this.treePos[i3] = this.skirtPos[p3];
-            this.treePos[i3 + 1] = this.skirtPos[p3 + 1];
-            this.treePos[i3 + 2] = this.skirtPos[p3 + 2];
-            this.treeScaleMult[i] = L.skirtGiftScale;
-          } else {
-            this.isGroundedGift[localIdx] = 0;
-            this.treePos[i3] = this.conePos[i3];
-            this.treePos[i3 + 1] = this.conePos[i3 + 1];
-            this.treePos[i3 + 2] = this.conePos[i3 + 2];
-            this.treeScaleMult[i] = L.treeGiftScale;
-          }
-
-          if (immediate) {
-            this.curPos[i3] = this.treePos[i3] * 1.12;
-            this.curPos[i3 + 1] = this.treePos[i3 + 1];
-            this.curPos[i3 + 2] = this.treePos[i3 + 2] * 1.12;
-          }
-        } else if (kindId === 2) {
-          this.treeScaleMult[i] = L.goldBaubleScale;
-        } else if (kindId === 3) {
-          this.treeScaleMult[i] = L.accentBaubleScale;
-        } else if (kindId === 4) {
-          this.treeScaleMult[i] = L.crystalScale;
-        } else if (kindId === 5) {
-          this.treeScaleMult[i] = L.candyScale;
-        }
-
-        if (immediate) {
-          this.curScale[i] = this.baseScale[i] * this.treeScaleMult[i];
-        }
-      }
-    }
-
-    // 2. Apply physical material surface finishes (Velvet sheen, brushed brass, matte pine)
-    this.materials.foliage.roughness = M.foliageRoughness;
-    this.materials.foliage.metalness = M.foliageMetalness;
-    this.materials.foliage.envMapIntensity = M.foliageEnv;
-
-    this.materials.presentBody.roughness = M.presentRoughness;
-    this.materials.presentBody.metalness = M.presentMetalness;
-    this.materials.presentRibbon.roughness = M.ribbonRoughness;
-    this.materials.presentRibbon.metalness = M.ribbonMetalness;
-
-    this.materials.goldBauble.metalness = M.goldMetalness;
-    this.materials.goldBauble.roughness = M.goldRoughness;
-    this.materials.goldBauble.envMapIntensity = M.goldEnv;
-
-    this.materials.accentBauble.metalness = M.accentMetalness;
-    this.materials.accentBauble.roughness = M.accentRoughness;
-    this.materials.accentBauble.clearcoat = M.accentClearcoat;
-    this.materials.accentBauble.sheen = M.accentSheen;
-    this.materials.accentBauble.sheenRoughness = M.accentSheenRoughness;
-    this.materials.accentBauble.envMapIntensity = M.accentEnv;
-
-    this.materials.crystal.emissiveIntensity = M.crystalEmissive;
-    this.materials.crystal.roughness = M.crystalRoughness;
-    this.materials.crystal.envMapIntensity = M.crystalEnv;
-
-    this.materials.candy.emissiveIntensity = M.candyEmissive;
-    this.materials.candy.roughness = M.candyRoughness;
-
-    this.starMat.emissiveIntensity = M.starEmissive;
-    this.starHaloMat.uniforms.uOpacity.value = M.starHaloOpacity;
+    const id = normalizeScenicId(scenicId);
+    this.currentScenicId = id;
 
     if (immediate) {
-      const isMoravian = M.starStyle === 'moravian';
-      this.classicStarMesh.scale.setScalar(isMoravian ? 0.001 : 0.68);
-      this.moravianStarMesh.scale.setScalar(isMoravian ? 0.68 : 0.001);
+      this.worldWeights.cosmic = id === 'cosmic' ? 1 : 0;
+      this.worldWeights.patisserie = id === 'patisserie' ? 1 : 0;
+      this.worldWeights.origami = id === 'origami' ? 1 : 0;
     }
 
-    this.#syncPaletteColors();
+    if (!immediate) {
+      this.vortexImpulse = Math.max(this.vortexImpulse, 0.85);
+    }
+    this.#syncTopperVisibility();
+  }
+
+  #syncTopperVisibility() {
+    const id = this.currentScenicId;
+    this.astrolabeTopper.visible = id === 'cosmic';
+    this.sugarTopper.visible = id === 'patisserie';
+    this.origamiTopper.visible = id === 'origami';
+    this.starHaloMat.uniforms.uOpacity.value = id === 'nebula' ? 0.88 : 0.46;
   }
 
   applyTheme(themeId) {
-    this.currentThemeId = THEMES[themeId] ? themeId : 'champagne';
-    this.#syncPaletteColors();
-  }
+    const theme = THEMES[themeId] ?? THEMES.champagne;
+    this.currentThemeId = theme.id;
 
-  #syncPaletteColors() {
-    const theme = THEMES[this.currentThemeId] ?? THEMES.champagne;
-    const preset = SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.heritage;
-    const L = preset.layout;
-    const M = preset.materials;
-
-    // 1. Botanical pine bough colors + Nordic frost-tipped snow dusting
-    const baseFoliage = new THREE.Color(theme.foliage);
-    const hiFoliage = new THREE.Color(theme.foliageHighlight);
-    const halfH = CONFIG.tree.height * 0.5;
-    for (let i = 0; i < CONFIG.counts.foliage; i++) {
-      _color.copy(baseFoliage).lerp(hiFoliage, (i % 13) / 12);
-      if (L.frostTipMix > 0.01) {
-        const y = this.conePos[i * 3 + 1];
-        const normH = THREE.MathUtils.clamp((y + halfH) / CONFIG.tree.height, 0, 1);
-        const tipExposure = (i % 11) / 10;
-        if (tipExposure > 0.35) {
-          const frostAmt = L.frostTipMix * ((tipExposure - 0.35) / 0.65) * (0.55 + 0.45 * normH);
-          _color.lerp(_frostColor, THREE.MathUtils.clamp(frostAmt, 0, 0.78));
-        }
-      }
-      this.foliageMesh.setColorAt(i, _color);
-    }
-    this.foliageMesh.instanceColor.needsUpdate = true;
-
-    // 2. Gift box wrappings (Natural linen/cedar in Nordic; Velvet/Brass/Spruce in Salon & Stage)
-    let bodyColors;
-    let ribbonColors;
-    if (this.currentScenicId === 'nordic') {
-      bodyColors = [
-        new THREE.Color(0x7c5e44), // warm cedar kraft
-        new THREE.Color(0xd8d2c7), // natural linen ivory
-        new THREE.Color(theme.foliageHighlight).lerp(new THREE.Color(0x3a5a68), 0.45),
-      ];
-      ribbonColors = [
-        new THREE.Color(0xdcd6cb),
-        new THREE.Color(0x8e6f52),
-        new THREE.Color(theme.crystal).multiplyScalar(0.85),
-      ];
-    } else {
-      bodyColors = [
-        new THREE.Color(theme.foliageHighlight).multiplyScalar(0.88),
-        new THREE.Color(theme.gold).multiplyScalar(0.74),
-        new THREE.Color(theme.accent).multiplyScalar(0.86),
-      ];
-      ribbonColors = [
-        new THREE.Color(theme.gold),
-        new THREE.Color(theme.accent).offsetHSL(0, 0.06, 0.06),
-        new THREE.Color(theme.crystal).multiplyScalar(0.9),
-      ];
-    }
-
-    for (let i = 0; i < CONFIG.counts.presents; i++) {
-      const v = this.presentVariants[i];
-      this.presentBodyMesh.setColorAt(i, bodyColors[v]);
-      this.presentRibbonVMesh.setColorAt(i, ribbonColors[v]);
-      this.presentRibbonHMesh.setColorAt(i, ribbonColors[v]);
-    }
-    this.presentBodyMesh.instanceColor.needsUpdate = true;
-    this.presentRibbonVMesh.instanceColor.needsUpdate = true;
-    this.presentRibbonHMesh.instanceColor.needsUpdate = true;
-
-    // 3. Ornaments & Velvet Sheen Tint
-    if (M.goldColorOverride != null) {
-      _color.setHex(M.goldColorOverride).lerp(new THREE.Color(theme.gold), 0.25);
-      this.materials.goldBauble.color.copy(_color);
-    } else {
-      this.materials.goldBauble.color.setHex(theme.gold);
-    }
-
-    if (M.accentColorOverride != null) {
-      _color.setHex(M.accentColorOverride).lerp(new THREE.Color(theme.accent), 0.22);
-      this.materials.accentBauble.color.copy(_color);
-    } else {
-      this.materials.accentBauble.color.setHex(theme.accent);
-    }
-    _color.copy(this.materials.accentBauble.color).lerp(new THREE.Color(0xfff0e6), 0.55);
-    this.materials.accentBauble.sheenColor.copy(_color);
-
-    this.materials.crystal.color.setHex(theme.crystal);
-    this.materials.crystal.emissive.setHex(theme.gold);
+    this.cosmicMats.moon.color.setHex(theme.gold);
+    this.cosmicMats.moon.emissive.setHex(theme.innerLight);
+    this.cosmicMats.ring.color.setHex(theme.gold);
+    this.cosmicMats.crystal.color.setHex(theme.crystal);
+    this.cosmicMats.crystal.emissive.setHex(theme.accent);
 
     this.starMat.color.setHex(theme.crystal);
     this.starMat.emissive.setHex(theme.gold);
-    this.starHaloMat.uniforms.uColor.value.setHex(theme.gold);
+  }
+
+  applyParticleColors({ colorA, colorB, rainbow }) {
+    this.starHaloMat.uniforms.uColorA.value.set(colorA);
+    this.starHaloMat.uniforms.uColorB.value.set(colorB);
+    this.starHaloMat.uniforms.uRainbow.value = rainbow ? 1.0 : 0.0;
   }
 
   setTextTargetPositions(flatFloat32) {
@@ -602,37 +568,54 @@ export class TreeInstances {
     }
     this.vortexImpulse = damp(this.vortexImpulse, 0, 2.7, dt);
 
+    // Cross-fade creative world weights smoothly
+    const id = this.currentScenicId;
+    this.worldWeights.cosmic = damp(this.worldWeights.cosmic, id === 'cosmic' ? 1 : 0, 5.5, dt);
+    this.worldWeights.patisserie = damp(this.worldWeights.patisserie, id === 'patisserie' ? 1 : 0, 5.5, dt);
+    this.worldWeights.origami = damp(this.worldWeights.origami, id === 'origami' ? 1 : 0, 5.5, dt);
+
+    this.cosmicGroup.visible = this.worldWeights.cosmic > 0.015;
+    this.patisserieGroup.visible = this.worldWeights.patisserie > 0.015;
+    this.origamiGroup.visible = this.worldWeights.origami > 0.015;
+    this.#syncTopperVisibility();
+
+    const pulse = Math.min(audioEnergy * reactivity * 0.45, 0.4);
+
+    // Update Crown Topper & Supernova Halo
+    const targetStarScale = mode === 'TREE' ? 1.0 + pulse * 0.24 : 0.001;
+    this.starGroup.scale.setScalar(damp(this.starGroup.scale.x, targetStarScale, 5.5, dt));
+    this.astroRing1.rotation.y += dt * 1.15;
+    this.astroRing1.rotation.x += dt * 0.45;
+    this.astroRing2.rotation.y -= dt * 0.85;
+    this.astroRing2.rotation.z += dt * 0.35;
+    this.sugarTopper.rotation.y += dt * 0.7;
+    this.origamiTopper.rotation.y += dt * 0.55;
+
+    this.starHalo.lookAt(camera.position);
+    this.starHaloMat.uniforms.uTime.value = elapsedTime;
+    this.starHaloMat.uniforms.uPulse.value = pulse;
+
+    // Optimization: When in pure `nebula` particle tree and all physical world weights settled to 0, skip CPU matrix loop completely!
+    if (!this.cosmicGroup.visible && !this.patisserieGroup.visible && !this.origamiGroup.visible) {
+      return;
+    }
+
     const isTextMode = mode === 'TEXT' || mode.startsWith('NUM_');
     const isScatter = mode === 'SCATTER' || mode === 'FOCUS';
     const moveAlpha = dampAlpha(isTextMode ? 3.8 : 2.7, dt);
     const scaleAlpha = dampAlpha(6.2, dt);
     const rotReturnAlpha = dampAlpha(2.8, dt);
-    const pulse = Math.min(audioEnergy * reactivity * 0.42, 0.36);
     const swirl = this.vortexImpulse;
 
-    // Crown topper morph (Classic 5-point vs 8-point Moravian Star)
-    const preset = SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.heritage;
-    const isMoravian = preset.materials.starStyle === 'moravian';
-    const targetClassic = isMoravian ? 0.001 : 0.68;
-    const targetMoravian = isMoravian ? 0.68 : 0.001;
-    this.classicStarMesh.scale.setScalar(damp(this.classicStarMesh.scale.x, targetClassic, 5.5, dt));
-    this.moravianStarMesh.scale.setScalar(damp(this.moravianStarMesh.scale.x, targetMoravian, 5.5, dt));
-    this.classicStarMesh.visible = this.classicStarMesh.scale.x > 0.01;
-    this.moravianStarMesh.visible = this.moravianStarMesh.scale.x > 0.01;
+    const activeWorlds = [];
+    if (this.cosmicGroup.visible) activeWorlds.push({ slots: this.cosmicSlots, weight: this.worldWeights.cosmic, kind: 'cosmic' });
+    if (this.patisserieGroup.visible) activeWorlds.push({ slots: this.patisserieSlots, weight: this.worldWeights.patisserie, kind: 'patisserie' });
+    if (this.origamiGroup.visible) activeWorlds.push({ slots: this.origamiSlots, weight: this.worldWeights.origami, kind: 'origami' });
 
-    const targetStarScale = mode === 'TREE' ? 1.0 + pulse * 0.2 : 0.001;
-    const nextStarS = damp(this.starGroup.scale.x, targetStarScale, 5.5, dt);
-    this.starGroup.scale.setScalar(nextStarS);
-    this.classicStarMesh.rotation.y += dt * 0.75;
-    this.moravianStarMesh.rotation.y += dt * 0.55;
-    this.starHalo.lookAt(camera.position);
-    this.starHaloMat.uniforms.uTime.value = elapsedTime;
-    this.starHaloMat.uniforms.uPulse.value = pulse;
-
-    for (const batch of this.batches) {
-      const { offset, count, meshes, kindId } = batch;
-      for (let localIdx = 0; localIdx < count; localIdx++) {
-        const i = offset + localIdx;
+    for (let sIdx = 0; sIdx < this.slices.length; sIdx++) {
+      const slice = this.slices[sIdx];
+      for (let local = 0; local < slice.count; local++) {
+        const i = slice.offset + local;
         const i3 = i * 3;
 
         let tx, ty, tz;
@@ -648,13 +631,16 @@ export class TreeInstances {
           tx = this.treePos[i3];
           ty = this.treePos[i3 + 1];
           tz = this.treePos[i3 + 2];
+          // Gentle floating bob for Origami cranes & Sky lanterns
+          if (id === 'origami') {
+            ty += Math.sin(elapsedTime * 1.8 + this.phase[i]) * 0.22;
+          }
         }
 
         let px = this.curPos[i3] + (tx - this.curPos[i3]) * moveAlpha;
         let py = this.curPos[i3 + 1] + (ty - this.curPos[i3 + 1]) * moveAlpha;
         let pz = this.curPos[i3 + 2] + (tz - this.curPos[i3 + 2]) * moveAlpha;
 
-        // Tangential helical curl during mode transitions
         if (swirl > 0.01) {
           const ang = swirl * 2.2 * dt * (1.2 + (i % 7) * 0.15);
           const cs = Math.cos(ang);
@@ -670,41 +656,58 @@ export class TreeInstances {
         this.curPos[i3 + 1] = py;
         this.curPos[i3 + 2] = pz;
 
+        // World-characteristic rotation kinematics
         if (isScatter) {
           this.rot[i3] += this.spin[i3] * dt;
           this.rot[i3 + 1] += this.spin[i3 + 1] * dt;
           this.rot[i3 + 2] += this.spin[i3 + 2] * dt;
         } else if (isTextMode) {
           this.rot[i3] += (0 - this.rot[i3]) * rotReturnAlpha;
-          this.rot[i3 + 1] += dt * 0.7;
+          this.rot[i3 + 1] += dt * 0.65;
           this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
-        } else if (kindId === 0) {
-          this.rot[i3] += (0.28 - this.rot[i3]) * rotReturnAlpha;
-          this.rot[i3 + 1] += dt * 0.14;
-          this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
-        } else if (kindId === 1 && this.isGroundedGift[localIdx] === 1) {
-          // Grounded tree-skirt gifts sit level upright on the stage floor
-          this.rot[i3] += (0 - this.rot[i3]) * rotReturnAlpha;
-          this.rot[i3 + 1] += (this.phase[i] - this.rot[i3 + 1]) * rotReturnAlpha;
-          this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
+        } else if (id === 'cosmic') {
+          // Astrolabe gyros precess on 2 axes; moons & Saturns orbit serenely
+          if (sIdx === 2) {
+            this.rot[i3] += dt * 0.9;
+            this.rot[i3 + 1] += dt * 1.1;
+          } else {
+            this.rot[i3] += (0.18 * Math.sin(this.phase[i]) - this.rot[i3]) * rotReturnAlpha;
+            this.rot[i3 + 1] += dt * 0.5;
+            this.rot[i3 + 2] += (0.15 * Math.cos(this.phase[i]) - this.rot[i3 + 2]) * rotReturnAlpha;
+          }
+        } else if (id === 'origami') {
+          if (sIdx === 0) {
+            // Origami paper cranes bank gracefully along their ascending spiral flight tangent!
+            const pitch = -0.22 + Math.sin(elapsedTime * 2.6 + this.phase[i]) * 0.12;
+            const bank = 0.28 + Math.cos(elapsedTime * 2.6 + this.phase[i]) * 0.1;
+            this.rot[i3] += (pitch - this.rot[i3]) * rotReturnAlpha;
+            this.rot[i3 + 1] = this.tangentAngle[i];
+            this.rot[i3 + 2] += (bank - this.rot[i3 + 2]) * rotReturnAlpha;
+          } else if (sIdx === 1) {
+            // Sky lanterns stay upright with gentle candle-breeze sway
+            const sway = Math.sin(elapsedTime * 1.4 + this.phase[i]) * 0.08;
+            this.rot[i3] += (sway - this.rot[i3]) * rotReturnAlpha;
+            this.rot[i3 + 1] += dt * 0.25;
+            this.rot[i3 + 2] += (sway * 0.8 - this.rot[i3 + 2]) * rotReturnAlpha;
+          } else {
+            this.rot[i3 + 1] += dt * 0.55;
+          }
         } else {
-          this.rot[i3] += (0 - this.rot[i3]) * rotReturnAlpha;
-          this.rot[i3 + 1] += dt * 0.42;
-          this.rot[i3 + 2] += (0 - this.rot[i3 + 2]) * rotReturnAlpha;
+          // Patisserie: macarons & puffs rest at playful patisserie display angles
+          const tilt = 0.22 * Math.sin(this.phase[i]);
+          this.rot[i3] += (tilt - this.rot[i3]) * rotReturnAlpha;
+          this.rot[i3 + 1] += dt * 0.35;
+          this.rot[i3 + 2] += (tilt * 0.6 - this.rot[i3 + 2]) * rotReturnAlpha;
         }
 
         let targetS = this.baseScale[i];
         if (isTextMode) {
-          targetS = kindId === 0 ? this.baseScale[i] * 0.42 : this.baseScale[i] * 0.78;
+          targetS = this.baseScale[i] * 0.66;
         } else if (mode === 'FOCUS') {
-          targetS = this.baseScale[i] * 0.75;
-        } else if (mode === 'TREE') {
-          targetS = this.baseScale[i] * this.treeScaleMult[i];
-          if (pulse > 0.04 && targetS > 0.02 && !(kindId === 1 && this.isGroundedGift[localIdx])) {
-            const wave = 0.75 + 0.25 * Math.sin(elapsedTime * 4.5 + this.phase[i]);
-            if (kindId === 1 || kindId === 3) targetS *= 1 + pulse * 0.75 * wave;
-            else if (kindId === 2 || kindId === 4) targetS *= 1 + pulse * 0.55 * wave;
-          }
+          targetS = this.baseScale[i] * 0.72;
+        } else if (pulse > 0.03) {
+          const wave = 0.75 + 0.25 * Math.sin(elapsedTime * 4.6 + this.phase[i]);
+          targetS *= 1 + pulse * 0.58 * wave;
         }
 
         const nextS = this.curScale[i] + (targetS - this.curScale[i]) * scaleAlpha;
@@ -713,16 +716,24 @@ export class TreeInstances {
         _pos.set(px, py, pz);
         _euler.set(this.rot[i3], this.rot[i3 + 1], this.rot[i3 + 2]);
         _quat.setFromEuler(_euler);
-        _scale.set(nextS, nextS, nextS);
-        _mat4.compose(_pos, _quat, _scale);
 
-        for (let m = 0; m < meshes.length; m++) {
-          meshes[m].setMatrixAt(localIdx, _mat4);
+        for (let w = 0; w < activeWorlds.length; w++) {
+          const world = activeWorlds[w];
+          const ws = nextS * world.weight;
+          _scale.set(ws, ws, ws);
+          _mat4.compose(_pos, _quat, _scale);
+          const slotMeshes = world.slots[sIdx];
+          for (let m = 0; m < slotMeshes.length; m++) {
+            slotMeshes[m].setMatrixAt(local, _mat4);
+          }
         }
       }
 
-      for (let m = 0; m < meshes.length; m++) {
-        meshes[m].instanceMatrix.needsUpdate = true;
+      for (let w = 0; w < activeWorlds.length; w++) {
+        const slotMeshes = activeWorlds[w].slots[sIdx];
+        for (let m = 0; m < slotMeshes.length; m++) {
+          slotMeshes[m].instanceMatrix.needsUpdate = true;
+        }
       }
     }
   }

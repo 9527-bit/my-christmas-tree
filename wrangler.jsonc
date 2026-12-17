@@ -24,7 +24,7 @@
   ],
   "routes": [
     {
-      "pattern": "christmas-gift.19980715.xyz",
+      "pattern": "christmas-tree.19980715.xyz",
       "custom_domain": true
     }
   ],

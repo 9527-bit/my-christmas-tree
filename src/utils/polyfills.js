@@ -81,7 +81,7 @@ function initDeclarativeCopyButtons() {
     button.removeAttribute('data-copied');
     button.removeAttribute('data-failed');
 
-    let message = ok ? 'Copied' : 'Copy failed';
+    let message = ok ? '已复制' : '复制失败';
     if (message === lastAnnounced) message += '\u00A0';
     lastAnnounced = message;
 

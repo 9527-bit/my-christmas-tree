@@ -1,12 +1,19 @@
-# 🎄 Grand Luxury Tree 3.0 — Holiday Gift Edition
+# 🎄 Grand Luxury Tree 4.0 — Creative Worlds Edition
 
-Live at **[https://christmas-gift.19980715.xyz](https://christmas-gift.19980715.xyz)**
+Live at **[https://christmas-tree.19980715.xyz](https://christmas-tree.19980715.xyz)**
 
-A zero-build, full-stack Cloudflare Workers + WebGL 3D interactive Christmas gift experience combining **Three.js `InstancedMesh`**, **5 custom GLSL shaders**, **Cloudflare R2 + KV shareable photo gift links**, **zero-wait streaming audio**, and **100% same-origin MediaPipe AI hand gestures**.
+A zero-build, full-stack Cloudflare Workers + WebGL 3D interactive Christmas gift experience combining **4 avant-garde non-traditional 3D Tree Worlds**, **6 custom GLSL shaders (13,000+ GPU light particles with live custom color pickers)**, **Cloudflare R2 + KV shareable photo gift links**, **zero-wait streaming audio**, and **100% same-origin MediaPipe AI hand gestures**.
 
 ---
 
-## ✨ What's New in 3.0 (2026 Holiday Upgrade)
+## ✨ Four Creative 3D Tree Worlds & Custom Particle Colors
+
+- **✨ 流光幻彩粒子树 (`nebula`):** Pure GPU light-particle tree with 9,000+ braided double-helix streams, 15 scalloped light-wave bough rings, rising fireflies, and **live dual color pickers + rainbow spectrum flow**.
+- **🪐 星际天体星盘树 (`cosmic`):** Ringed mini-Saturns, 3D beveled golden crescent moons, precessing dual-ring brass astrolabe gyros, meteorite star-crystals, and an engraved astronomical dial base.
+- **🍬 法式甜品马卡龙塔 (`patisserie`):** Double-shell cream macarons, iced gingerbread cookie stars, glossy caramel profiteroles, fluted meringue drops, and a porcelain gold-filigree cake platter.
+- **🦢 折纸飞鸟与许愿灯 (`origami`):** Low-poly folded paper cranes banking along an upward spiral flight path, warm glowing hexagonal Kongming sky wish lanterns, stained-glass diamonds, puffy lucky paper stars, and a Zen water ripple mirror.
+
+## 🚀 Full-Stack Architecture Highlights
 
 - **🚀 100% Same-Origin China-Fast Loading:** Self-hosted `three-bundle.min.js`, MediaPipe WASM & `hand_landmarker.task` model, `Cinzel` WOFF2 font, optimized default photos, and `_headers` immutable edge caching — zero `googleapis.com` / `jsdelivr.net` blocking in mainland China or restricted networks.
 - **🎁 Cloud-Backed Personalized Gift Cards (Cloudflare Workers + R2 + KV):**
@@ -40,7 +47,8 @@ npx wrangler deploy
 | :--- | :--- |
 | **Drag / Wheel / 2-Finger Pinch** | Orbit 3D tree with inertia / Zoom in & out |
 | **Click Photo / Swipe in Focus** | Inspect Polaroid-captioned photo / Swipe left & right to cycle |
-| **`G` / 🎁 Button** | Open Gift Card Creator (generate shareable cloud gift link) |
+| **`V`** | Cycle across the 4 Creative 3D Tree Worlds |
+| **`G` / 🎁 Button** | Open Gift Card Creator (saves tree world, custom particle colors & photos) |
 | **`P`** | Export & download high-res holiday greeting poster JPG |
 | **`S`** | Toggle Luxury Studio Console |
 | **`H` / Mobile Double-Tap** | Hide or restore all HUD overlays |

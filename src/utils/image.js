@@ -137,7 +137,7 @@ export function exportHolidayPoster({ sceneManager, titleText, subtitleText, acc
   ctx.globalAlpha = 0.55;
   ctx.fillStyle = '#f6f2e8';
   ctx.font = `400 ${wmSize}px "Cinzel", Georgia, serif`;
-  ctx.fillText('GRAND LUXURY EDITION · CHRISTMAS-GIFT.19980715.XYZ', w / 2, h - pad - wmSize * 0.55);
+  ctx.fillText('GRAND LUXURY EDITION · CHRISTMAS-TREE.19980715.XYZ', w / 2, h - pad - wmSize * 0.55);
   ctx.globalAlpha = 1;
 
   // Trigger download

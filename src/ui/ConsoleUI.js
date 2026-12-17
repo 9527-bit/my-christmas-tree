@@ -3,7 +3,7 @@
  * Ceremonial Gift Unwrap Card, Poster Export Trigger, Popover Menu & Live Telemetry
  */
 
-import { SCENIC_PRESETS, THEMES } from '../config.js';
+import { PARTICLE_COLOR_PRESETS, SCENIC_PRESETS, THEMES, normalizeScenicId } from '../config.js';
 import { closeTopLayer, isPopoverVisible } from '../utils/polyfills.js';
 
 export class ConsoleUI {
@@ -26,9 +26,16 @@ export class ConsoleUI {
       scenicPopover: document.getElementById('scenic-popover'),
       scenicPillIcon: document.getElementById('scenic-pill-icon'),
       scenicPillName: document.getElementById('scenic-pill-name'),
+      colorTriggerBtn: document.getElementById('color-trigger-btn'),
+      colorPopover: document.getElementById('color-popover'),
+      colorPillSwatch: document.getElementById('color-pill-swatch'),
       modeButtons: Array.from(document.querySelectorAll('[data-mode]')),
       scenicButtons: Array.from(document.querySelectorAll('[data-scenic]')),
       themeButtons: Array.from(document.querySelectorAll('[data-theme]')),
+      colorPresetButtons: Array.from(document.querySelectorAll('[data-color-preset]')),
+      colorInputs: Array.from(document.querySelectorAll('[data-particle-color]')),
+      colorHexLabels: Array.from(document.querySelectorAll('[data-color-hex]')),
+      rainbowToggles: Array.from(document.querySelectorAll('[data-particle-rainbow]')),
       gestureBtn: document.getElementById('gesture-btn'),
       musicBtn: document.getElementById('music-control-btn'),
       fileInput: document.getElementById('file-input'),
@@ -97,6 +104,7 @@ export class ConsoleUI {
     this.syncModeButtons(state.mode);
     this.syncScenicButtons(state.scenicStyle);
     this.syncThemeButtons(state.theme);
+    this.syncParticleColorControls();
   }
 
   #bindOverlaySync() {
@@ -110,6 +118,12 @@ export class ConsoleUI {
       const open = e.newState === 'open';
       this.el.scenicTriggerBtn?.setAttribute('aria-expanded', String(open));
       this.el.scenicTriggerBtn?.classList.toggle('is-active', open);
+    });
+
+    this.el.colorPopover?.addEventListener('toggle', (e) => {
+      const open = e.newState === 'open';
+      this.el.colorTriggerBtn?.setAttribute('aria-expanded', String(open));
+      this.el.colorTriggerBtn?.classList.toggle('is-active', open);
     });
 
     this.el.consoleDrawer?.addEventListener('toggle', (e) => {
@@ -154,6 +168,35 @@ export class ConsoleUI {
       });
     });
 
+    this.el.colorPresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.actions.applyColorPreset(btn.dataset.colorPreset);
+      });
+    });
+
+    this.el.colorInputs.forEach((input) => {
+      input.addEventListener('input', () => {
+        const key = input.dataset.particleColor;
+        this.actions.setParticleColors({
+          [key]: input.value,
+          rainbow: false,
+          lockCustom: true,
+          silent: true,
+        });
+      });
+    });
+
+    this.el.rainbowToggles.forEach((toggle) => {
+      toggle.addEventListener('change', () => {
+        this.actions.setParticleColors({
+          rainbow: toggle.checked,
+          lockCustom: true,
+          silent: false,
+          label: toggle.checked ? '幻彩极光流' : '自定义双色渐变',
+        });
+      });
+    });
+
     this.el.gestureBtn?.addEventListener('click', () => {
       closeTopLayer(this.el.menuPopover);
       this.actions.toggleGesture();
@@ -191,7 +234,7 @@ export class ConsoleUI {
       closeTopLayer(this.el.menuPopover);
       const count = await this.actions.addPhotoFiles(files);
       if (count > 0) {
-        this.showToast(`Added ${count} optimized photo${count > 1 ? 's' : ''}`);
+        this.showToast(`已导入 ${count} 张优化照片`);
       }
       e.target.value = '';
     };
@@ -267,7 +310,7 @@ export class ConsoleUI {
       const n = Math.min(6, this.el.giftPhotos.files?.length || 0);
       if (this.el.giftPhotosHint) {
         this.el.giftPhotosHint.textContent =
-          n > 0 ? `${n} photo${n > 1 ? 's' : ''} selected (auto-compressed)` : 'Up to 6 photos (optional)';
+          n > 0 ? `已选 ${n} 张照片（自动压缩优化）` : '最多 6 张（选填）';
       }
     });
 
@@ -280,8 +323,8 @@ export class ConsoleUI {
       if (!url || !navigator.share) return;
       navigator
         .share({
-          title: to ? `A Christmas Tree Gift for ${to}` : 'Grand Luxury Christmas Tree Gift',
-          text: this.el.giftMessage?.value.trim() || 'Unwrap your 3D Christmas Tree gift!',
+          title: to ? `送给 ${to} 的 3D 圣诞树礼物` : '3D 星光圣诞树礼物',
+          text: this.el.giftMessage?.value.trim() || '快来拆开你的专属 3D 圣诞树礼物！',
           url,
         })
         .catch(() => {});
@@ -297,12 +340,12 @@ export class ConsoleUI {
       const sculptText = this.el.giftWord?.value.trim() || recipient || this.state.customText;
       const message =
         this.el.giftMessage?.value.trim() ||
-        'Wishing you starlight, warmth, and magic this Christmas & New Year!';
+        '愿星光与温暖伴你度过美好的圣诞与新年！';
       const files = this.el.giftPhotos?.files || [];
 
       btn.disabled = true;
       const originalText = btn.textContent;
-      btn.textContent = files.length > 0 ? 'Uploading & Wrapping Gift...' : 'Wrapping Gift Link...';
+      btn.textContent = files.length > 0 ? '正在上传照片并打包礼物...' : '正在生成礼物链接...';
 
       try {
         const res = await this.actions.createGiftLink({
@@ -318,11 +361,11 @@ export class ConsoleUI {
           if (this.el.shareResultBox) this.el.shareResultBox.hidden = false;
           this.showToast(
             res.cloudBacked
-              ? `Gift link ready${res.photoCount ? ` (${res.photoCount} cloud photos)` : ''}!`
-              : 'Shareable link generated!'
+              ? `礼物链接已就绪${res.photoCount ? `（含 ${res.photoCount} 张云端照片）` : ''}！`
+              : '专属分享链接已生成！'
           );
         } else {
-          this.showToast(res.error || 'Could not create gift link');
+          this.showToast(res.error || '无法生成礼物链接，请稍后重试');
         }
       } finally {
         btn.disabled = false;
@@ -354,15 +397,15 @@ export class ConsoleUI {
 
     if (this.el.unwrapTitle) {
       this.el.unwrapTitle.textContent = gift.recipient
-        ? `For ${gift.recipient}`
-        : 'A Holiday Gift For You';
+        ? `致 ${gift.recipient}`
+        : '送你一份圣诞星光礼物';
     }
     if (this.el.unwrapMessage) {
       this.el.unwrapMessage.textContent =
-        gift.message || 'Wishing you starlight, warmth, and joy this Christmas!';
+        gift.message || '愿星光、温暖与喜悦伴你度过这个圣诞节！';
     }
     if (this.el.unwrapSender) {
-      this.el.unwrapSender.textContent = gift.sender ? `— From ${gift.sender}` : '— Merry Christmas';
+      this.el.unwrapSender.textContent = gift.sender ? `— 来自 ${gift.sender}` : '— 圣诞快乐';
     }
 
     overlay.hidden = false;
@@ -377,8 +420,8 @@ export class ConsoleUI {
 
       // Keep a delicate floating wish pill visible on the main stage
       if (this.el.giftBanner && this.el.giftBannerText) {
-        const prefix = gift.recipient ? `To ${gift.recipient}: ` : '';
-        const suffix = gift.sender ? ` — ${gift.sender}` : '';
+        const prefix = gift.recipient ? `致 ${gift.recipient}：` : '';
+        const suffix = gift.sender ? ` —— ${gift.sender}` : '';
         this.el.giftBannerText.textContent = `${prefix}“${gift.message}”${suffix}`;
         this.el.giftBanner.hidden = false;
       }
@@ -417,9 +460,10 @@ export class ConsoleUI {
     if (hidden) {
       closeTopLayer(this.el.menuPopover);
       closeTopLayer(this.el.scenicPopover);
+      closeTopLayer(this.el.colorPopover);
       closeTopLayer(this.el.consoleDrawer);
     }
-    this.announce(hidden ? 'Interface hidden. Press H to restore.' : 'Interface restored.');
+    this.announce(hidden ? '界面已隐藏，按 H 键恢复显示。' : '界面已恢复显示。');
   }
 
   syncSlidersFromState() {
@@ -459,12 +503,55 @@ export class ConsoleUI {
   }
 
   syncScenicButtons(activeScenicId) {
-    const preset = SCENIC_PRESETS[activeScenicId] ?? SCENIC_PRESETS.heritage;
+    const id = normalizeScenicId(activeScenicId);
+    const preset = SCENIC_PRESETS[id] ?? SCENIC_PRESETS.nebula;
     if (this.el.scenicPillIcon) this.el.scenicPillIcon.textContent = preset.icon;
     if (this.el.scenicPillName) this.el.scenicPillName.textContent = preset.label;
 
     this.el.scenicButtons.forEach((btn) => {
       const match = btn.dataset.scenic === preset.id;
+      btn.setAttribute('aria-pressed', String(match));
+      btn.classList.toggle('is-selected', match);
+    });
+  }
+
+  syncParticleColorControls() {
+    const { colorA, colorB, rainbow } = this.state.particleColors;
+    const lowerA = colorA.toLowerCase();
+    const lowerB = colorB.toLowerCase();
+
+    this.el.colorInputs.forEach((input) => {
+      const val = input.dataset.particleColor === 'colorB' ? lowerB : lowerA;
+      if (input.value.toLowerCase() !== val) {
+        input.value = val;
+      }
+    });
+
+    this.el.colorHexLabels.forEach((lbl) => {
+      const val = lbl.dataset.colorHex === 'colorB' ? lowerB : lowerA;
+      lbl.textContent = val.toUpperCase();
+    });
+
+    this.el.rainbowToggles.forEach((toggle) => {
+      toggle.checked = Boolean(rainbow);
+    });
+
+    if (this.el.colorPillSwatch) {
+      this.el.colorPillSwatch.style.background = rainbow
+        ? 'conic-gradient(#38f9d7, #60a5fa, #c084fc, #ff75b5, #ffd166, #38f9d7)'
+        : `linear-gradient(135deg, ${lowerA}, ${lowerB})`;
+    }
+
+    this.el.colorPresetButtons.forEach((btn) => {
+      const preset = PARTICLE_COLOR_PRESETS.find((p) => p.id === btn.dataset.colorPreset);
+      const match = Boolean(
+        preset &&
+          (preset.rainbow
+            ? rainbow
+            : !rainbow &&
+              preset.colorA.toLowerCase() === lowerA &&
+              preset.colorB.toLowerCase() === lowerB)
+      );
       btn.setAttribute('aria-pressed', String(match));
       btn.classList.toggle('is-selected', match);
     });
@@ -486,12 +573,12 @@ export class ConsoleUI {
     const btn = this.el.musicBtn;
     if (!btn) return;
     if (isLoading) {
-      btn.textContent = '⏳ Buffering Audio...';
+      btn.textContent = '⏳ 音频缓冲中...';
     } else if (isPlaying) {
-      btn.textContent = '⏸ Pause Music';
+      btn.textContent = '⏸ 暂停背景音乐';
       btn.classList.add('is-playing');
     } else {
-      btn.textContent = '▶ Play Music';
+      btn.textContent = '▶ 播放背景音乐';
       btn.classList.remove('is-playing');
     }
     if (statusText) this.showToast(statusText);
@@ -500,9 +587,9 @@ export class ConsoleUI {
   updateGestureState({ running, loading, text, isError }) {
     const btn = this.el.gestureBtn;
     if (btn) {
-      if (loading) btn.textContent = '⏳ Loading AI Model...';
-      else if (running) btn.textContent = '🚫 Disable AI Gesture';
-      else btn.textContent = '📷 Enable AI Gesture';
+      if (loading) btn.textContent = '⏳ 正在加载 AI 模型...';
+      else if (running) btn.textContent = '🚫 关闭 AI 手势';
+      else btn.textContent = '📷 开启 AI 手势';
     }
     if (isError || running) {
       this.showToast(text);

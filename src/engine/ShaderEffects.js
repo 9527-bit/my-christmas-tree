@@ -1,19 +1,20 @@
 /**
- * Scenic Custom GLSL Shader Suite:
- * 1) Starry Midnight Aurora Sky Dome (with theatrical house-dimming control)
- * 2) 4-in-1 Morphing Scenic Stage Pedestal:
- *    - Heritage: Woven Burgundy Velvet Tree Skirt with double-stitched brass trim
- *    - Nordic:   Silent Obsidian Black-Ice Lake with warm cabin-candle reflection
- *    - Theatre:  Vintage Walnut & Engraved Brass Clockwork Music-Box Turntable
- *    - Cinema:   Refined Crystalline Frosted Mirror
- * 3) Dual Garland System: Satin Silk / Champagne Spiral Ribbon + 2200K Tungsten Fairy String Lights
- * 4) Theatrical Overhead Pin-Spot Volumetric Light Shaft (Nutcracker Theatre stage)
- * 5) De-Glared GPU-Morphed Fairy Stardust Field with Helical Vortex Swirl
- * 6) Normal-Blended Atmospheric Bokeh Snowfall (zero additive white-out)
+ * Creative Worlds Custom GLSL Shader Suite (4.0 Edition):
+ * 1) ★ Pure Light-Particle Nebula Tree (9,000 GPU particles in 1 draw call!
+ *      6 braided double-helix streams + 14 tiered light-wave bough rings + ascending firefly core,
+ *      with real-time Custom Dual-Color Gradient & Prismatic Rainbow Aurora Flow!)
+ * 2) Starry Midnight Aurora Sky Dome
+ * 3) 4-in-1 Creative Stage Pedestal:
+ *    - Nebula:     Holographic Energy Ripple Rings synced to custom particle colors
+ *    - Cosmic:     Engraved Brass Astronomical Star-Chart & Zodiac Dial
+ *    - Patisserie: Porcelain Cake Platter with Gold Filigree Rim
+ *    - Origami:    Tranquil Zen Water Pond with Expanding Golden Ripples
+ * 4) Spiral Energy / Caramel-Silk Ribbon + Floating Fairy Sparks
+ * 5) Overhead Volumetric Light Shaft + GPU-Morphed Stardust + Atmospheric Bokeh Snowfall
  */
 
 import * as THREE from 'three';
-import { CONFIG, SCENIC_PRESETS, THEMES } from '../config.js';
+import { CONFIG, SCENIC_PRESETS, THEMES, normalizeScenicId } from '../config.js';
 import { damp, sampleScatterPoint } from '../utils/math.js';
 
 export class ShaderEffects {
@@ -23,10 +24,18 @@ export class ShaderEffects {
     this.currentScenicId = CONFIG.defaults.scenicStyle;
     this.currentThemeId = CONFIG.defaults.theme;
 
-    this.styleWeights = { heritage: 1, nordic: 0, theatre: 0, cinema: 0 };
+    this.customColors = {
+      colorA: new THREE.Color(CONFIG.defaults.particleColorA),
+      colorB: new THREE.Color(CONFIG.defaults.particleColorB),
+      rainbow: CONFIG.defaults.particleRainbow ? 1.0 : 0.0,
+    };
+
+    this.styleWeights = { nebula: 1, cosmic: 0, patisserie: 0, origami: 0 };
+    this.nebulaVis = 1.0;
 
     this.#createSkyDome();
     this.#createStagePedestal();
+    this.#createNebulaParticleTree();
     this.#createSpiralRibbon();
     this.#createFairyLights();
     this.#createSpotlightBeam();
@@ -35,10 +44,250 @@ export class ShaderEffects {
 
     this.applyScenicPreset(this.currentScenicId, true);
     this.applyTheme(this.currentThemeId);
+    this.applyParticleColors({
+      colorA: CONFIG.defaults.particleColorA,
+      colorB: CONFIG.defaults.particleColorB,
+      rainbow: CONFIG.defaults.particleRainbow,
+    });
   }
 
   /* --------------------------------------------------------------------------
-   * 1. Starry Midnight Sky Dome with Tunable Aurora & Stage Dimming
+   * 1. ★ PURE LIGHT-PARTICLE NEBULA TREE (9,000 GPU Particles, 1 Draw Call!)
+   *    Sculpts an entire holographic Christmas tree purely out of flowing light,
+   *    and morphs all 9,000 light particles into 3D Text / Numbers / Galaxy!
+   * ----------------------------------------------------------------------- */
+  #createNebulaParticleTree() {
+    const count = CONFIG.counts.nebulaCore;
+    const { height, radius } = CONFIG.tree;
+    const halfH = height * 0.5;
+
+    const posTree = new Float32Array(count * 3);
+    const posScatter = new Float32Array(count * 3);
+    const posText = new Float32Array(count * 3);
+    // aMeta: [heightNorm (0..1), role (0=helix, 0.5=ring, 1.0=firefly), phase, sizeMult]
+    const metaAttr = new Float32Array(count * 4);
+
+    const helixCut = Math.floor(count * 0.44); // 3,960 braided helix stream particles
+    const ringCut = Math.floor(count * 0.78); // 3,060 tiered bough halo ring particles
+    const tmp = new THREE.Vector3();
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const i4 = i * 4;
+      let t, x, y, z, role, sizeMult;
+
+      if (i < helixCut) {
+        // A) 6 Intertwined Spiral Starlight Streams
+        const arm = i % 6;
+        const u = i / helixCut;
+        t = Math.pow(u, 0.88);
+        y = t * height - halfH;
+        const rCone = Math.max(0.22, radius * (1.0 - t * 0.97));
+        const dir = arm % 2 === 0 ? 1 : -0.5;
+        const armAngle = (arm / 6) * Math.PI * 2 + t * Math.PI * 2 * 3.8 * dir;
+        const jitterR = (Math.random() - 0.5) * 0.52 * (1.0 - t * 0.6);
+        const jitterY = (Math.random() - 0.5) * 0.42;
+        const r = Math.max(0.1, rCone + jitterR);
+        x = Math.cos(armAngle) * r;
+        y += jitterY;
+        z = Math.sin(armAngle) * r;
+        role = 0.0;
+        sizeMult = 0.75 + Math.random() * 0.95;
+      } else if (i < ringCut) {
+        // B) 15 Architectural Tiered Light-Wave Bough Rings
+        const tiers = 15;
+        const localIdx = i - helixCut;
+        const tier = localIdx % tiers;
+        const baseT = (tier + 0.35) / (tiers + 0.4);
+        t = THREE.MathUtils.clamp(baseT + (Math.random() - 0.5) * 0.032, 0, 1);
+        y = t * height - halfH;
+        const rMax = Math.max(0.3, radius * 1.04 * (1.0 - t * 0.95));
+        // Concentrate particles toward outer glowing bough rim with soft inner fill
+        const rimBias = 0.45 + 0.58 * Math.pow(Math.random(), 0.38);
+        const angle = Math.random() * Math.PI * 2;
+        // Subtle 7-petal festive star-scallop modulation on each bough tier
+        const scallop = 1.0 + 0.07 * Math.cos(angle * 7.0 + tier);
+        const r = rMax * rimBias * scallop;
+        x = Math.cos(angle) * r;
+        y -= Math.pow(rimBias, 2.0) * 0.38; // Natural graceful bough droop at tips
+        z = Math.sin(angle) * r;
+        role = 0.5;
+        sizeMult = 0.65 + Math.random() * 0.9;
+      } else {
+        // C) Ascending Inner Firefly Core & Diamond Tip Sparks
+        t = Math.random();
+        y = t * height - halfH;
+        const rCone = radius * (1.0 - t * 0.94);
+        const r = Math.sqrt(Math.random()) * rCone * 0.88;
+        const angle = Math.random() * Math.PI * 2;
+        x = Math.cos(angle) * r;
+        z = Math.sin(angle) * r;
+        role = 1.0;
+        sizeMult = 0.85 + Math.random() * 1.35;
+      }
+
+      posTree[i3] = x;
+      posTree[i3 + 1] = y;
+      posTree[i3 + 2] = z;
+
+      sampleScatterPoint(tmp, 8, 28);
+      posScatter[i3] = tmp.x;
+      posScatter[i3 + 1] = tmp.y;
+      posScatter[i3 + 2] = tmp.z;
+
+      posText[i3] = tmp.x;
+      posText[i3 + 1] = tmp.y;
+      posText[i3 + 2] = tmp.z;
+
+      metaAttr[i4] = t;
+      metaAttr[i4 + 1] = role;
+      metaAttr[i4 + 2] = Math.random() * Math.PI * 2;
+      metaAttr[i4 + 3] = sizeMult;
+    }
+
+    this.nebulaGeo = new THREE.BufferGeometry();
+    this.nebulaGeo.setAttribute('position', new THREE.BufferAttribute(posTree, 3));
+    this.nebulaGeo.setAttribute('aPosScatter', new THREE.BufferAttribute(posScatter, 3));
+    this.nebulaGeo.setAttribute('aPosText', new THREE.BufferAttribute(posText, 3));
+    this.nebulaGeo.setAttribute('aMeta', new THREE.BufferAttribute(metaAttr, 4));
+
+    this.nebulaMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uVisibility: { value: 1.0 },
+        uWeightTree: { value: 1.0 },
+        uWeightScatter: { value: 0.0 },
+        uWeightText: { value: 0.0 },
+        uSwirlImpulse: { value: 0.0 },
+        uAudio: { value: 0.0 },
+        uColorA: { value: this.customColors.colorA.clone() },
+        uColorB: { value: this.customColors.colorB.clone() },
+        uRainbow: { value: 0.0 },
+      },
+      vertexShader: /* glsl */ `
+        attribute vec3 aPosScatter;
+        attribute vec3 aPosText;
+        attribute vec4 aMeta;
+
+        uniform float uTime;
+        uniform float uPixelRatio;
+        uniform float uVisibility;
+        uniform float uWeightTree;
+        uniform float uWeightScatter;
+        uniform float uWeightText;
+        uniform float uSwirlImpulse;
+        uniform float uAudio;
+
+        varying float vHeight;
+        varying float vRole;
+        varying float vEnergy;
+        varying float vPhase;
+
+        void main() {
+          float hNorm = aMeta.x;
+          float role = aMeta.y;
+          float phase = aMeta.z;
+          float sizeMult = aMeta.w;
+
+          vec3 treeP = position;
+
+          // Living light motion in TREE mode:
+          // - Firefly core particles gently rise along the cone
+          // - Helix & ring particles ripple with traveling audio-harmonic waves
+          float wave = sin(hNorm * 18.0 - uTime * 2.8 + phase);
+          treeP.xz *= 1.0 + (wave * 0.035 + uAudio * 0.06) * (1.0 - hNorm * 0.4);
+          if (role > 0.8) {
+            treeP.y += sin(uTime * 1.3 + phase) * 0.55;
+          } else {
+            treeP.y += cos(uTime * 1.6 + hNorm * 10.0 + phase) * 0.08;
+          }
+
+          vec3 p = treeP * uWeightTree + aPosScatter * uWeightScatter + aPosText * uWeightText;
+
+          // Helical magic vortex transition
+          if (uSwirlImpulse > 0.005) {
+            float swirlAngle = uSwirlImpulse * (2.0 + hNorm * 1.5);
+            float cs = cos(swirlAngle);
+            float sn = sin(swirlAngle);
+            p.xz = mat2(cs, -sn, sn, cs) * p.xz * (1.0 + uSwirlImpulse * 0.24);
+            p.y += sin(phase + uTime * 3.2) * uSwirlImpulse * 1.4;
+          }
+
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+
+          float pulseWave = 0.55 + 0.45 * sin(hNorm * 22.0 - uTime * 3.4 + phase * 2.0);
+          vEnergy = pulseWave * (1.0 + uAudio * 0.48);
+          vHeight = hNorm;
+          vRole = role;
+          vPhase = phase;
+
+          float apexTaper = mix(1.0, 0.54, pow(hNorm, 1.25));
+          float baseSize = mix(136.0 * apexTaper, 112.0, uWeightText) * sizeMult;
+          float ptSize = (baseSize * (0.88 + pulseWave * 0.32 + uAudio * 0.3) * uPixelRatio) / max(-mvPosition.z, 1.0);
+          gl_PointSize = uVisibility > 0.01 ? clamp(ptSize, 2.0, 22.0) : 0.0;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uVisibility;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        uniform float uRainbow;
+
+        varying float vHeight;
+        varying float vRole;
+        varying float vEnergy;
+        varying float vPhase;
+
+        vec3 spectralAurora(float t) {
+          return 0.56 + 0.44 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+        }
+
+        void main() {
+          if (uVisibility < 0.01) discard;
+          vec2 uv = gl_PointCoord - 0.5;
+          float d = length(uv);
+          if (d > 0.5) discard;
+
+          // Bright photonic core + soft aura + delicate starlight cross spikes on larger sparks
+          float core = exp(-d * 7.8);
+          float halo = exp(-d * 3.3) * 0.56;
+          float spikes = (exp(-abs(uv.x) * 22.0) * exp(-abs(uv.y) * 5.5)
+                        + exp(-abs(uv.y) * 22.0) * exp(-abs(uv.x) * 5.5)) * step(0.75, vRole) * 0.42;
+          float shape = clamp(core + halo + spikes, 0.0, 1.0);
+
+          // Rich dual-color gradient from base/outer (uColorB) to crown/core (uColorA)
+          float gradT = clamp(vHeight * 0.72 + (0.28 * sin(vPhase + uTime * 0.8) + 0.14), 0.0, 1.0);
+          vec3 col = mix(uColorB, uColorA, gradT);
+
+          if (uRainbow > 0.5) {
+            vec3 rainbowCol = spectralAurora(vHeight * 0.85 - uTime * 0.16 + vPhase * 0.08);
+            col = mix(col, rainbowCol, 0.85);
+          }
+
+          // Hot white-tinted incandescent center, damped near narrow cone apex to prevent additive blowout
+          col = mix(col, vec3(1.0), core * 0.24 * (1.0 - hNorm * 0.65));
+
+          float densityGuard = mix(0.76, 0.28, pow(hNorm, 1.3));
+          float alpha = shape * (0.52 + 0.48 * vEnergy) * densityGuard * uVisibility;
+          if (alpha < 0.006) discard;
+          gl_FragColor = vec4(col * (0.92 + vEnergy * 0.36), clamp(alpha, 0.0, 0.92));
+        }
+      `,
+    });
+
+    this.nebulaPoints = new THREE.Points(this.nebulaGeo, this.nebulaMat);
+    this.nebulaPoints.frustumCulled = false;
+    this.mainGroup.add(this.nebulaPoints);
+  }
+
+  /* --------------------------------------------------------------------------
+   * 2. Starry Midnight Sky Dome
    * ----------------------------------------------------------------------- */
   #createSkyDome() {
     const geo = new THREE.SphereGeometry(220, 32, 24);
@@ -48,13 +297,13 @@ export class ShaderEffects {
       uniforms: {
         uTime: { value: 0 },
         uAudio: { value: 0 },
-        uAuroraStrength: { value: 0.08 },
-        uSkyBrightness: { value: 0.85 },
-        uColorTop: { value: new THREE.Color(THEMES.champagne.bgTop) },
-        uColorMid: { value: new THREE.Color(THEMES.champagne.bgMid) },
-        uColorHorizon: { value: new THREE.Color(THEMES.champagne.bgHorizon) },
-        uAuroraA: { value: new THREE.Color(THEMES.champagne.auroraA) },
-        uAuroraB: { value: new THREE.Color(THEMES.champagne.auroraB) },
+        uAuroraStrength: { value: 0.14 },
+        uSkyBrightness: { value: 0.86 },
+        uColorTop: { value: new THREE.Color(THEMES.aurora.bgTop) },
+        uColorMid: { value: new THREE.Color(THEMES.aurora.bgMid) },
+        uColorHorizon: { value: new THREE.Color(THEMES.aurora.bgHorizon) },
+        uAuroraA: { value: new THREE.Color(THEMES.aurora.auroraA) },
+        uAuroraB: { value: new THREE.Color(THEMES.aurora.auroraB) },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldDir;
@@ -119,7 +368,11 @@ export class ShaderEffects {
   }
 
   /* --------------------------------------------------------------------------
-   * 2. Four-Mode Scenic Stage Pedestal (NormalBlending anchors dark & rich surfaces!)
+   * 3. Four-World Creative Stage Pedestal
+   *    (0) Nebula:     Holographic Energy Ripple Waves synced to custom particle colors
+   *    (1) Cosmic:     Obsidian & Engraved Brass Astronomical Star-Chart Dial
+   *    (2) Patisserie: Ivory Porcelain Tier Platter with Rose-Gold Filigree Rim
+   *    (3) Origami:    Tranquil Zen Water Pond with Expanding Golden Ripples
    * ----------------------------------------------------------------------- */
   #createStagePedestal() {
     const geo = new THREE.CircleGeometry(14.5, 72);
@@ -134,8 +387,10 @@ export class ShaderEffects {
         uAudio: { value: 0 },
         uVisibility: { value: 1.0 },
         uStyleWeights: { value: new THREE.Vector4(1, 0, 0, 0) },
-        uCoreColor: { value: new THREE.Color(THEMES.champagne.iceCore) },
-        uRimColor: { value: new THREE.Color(THEMES.champagne.iceRim) },
+        uCoreColor: { value: new THREE.Color(THEMES.aurora.iceCore) },
+        uRimColor: { value: new THREE.Color(THEMES.aurora.iceRim) },
+        uCustomA: { value: this.customColors.colorA.clone() },
+        uCustomB: { value: this.customColors.colorB.clone() },
       },
       vertexShader: /* glsl */ `
         varying vec2 vLocal;
@@ -152,65 +407,60 @@ export class ShaderEffects {
         uniform vec4 uStyleWeights;
         uniform vec3 uCoreColor;
         uniform vec3 uRimColor;
+        uniform vec3 uCustomA;
+        uniform vec3 uCustomB;
 
         void main() {
           float r = length(vLocal);
           if (r > 1.0 || uVisibility < 0.01) discard;
 
           float angle = atan(vLocal.y, vLocal.x);
+          float outerFade = smoothstep(1.0, 0.64, r);
 
-          // (0) Heritage Salon: Woven Burgundy Velvet Tree Skirt + Double Antique-Brass Stitch
-          float skirtMask = smoothstep(0.84, 0.74, r);
-          float weave = sin(r * 130.0) * sin(angle * 44.0) * 0.018;
-          vec3 velvetBase = mix(vec3(0.15, 0.032, 0.048), uCoreColor * 0.45, 0.35) + weave;
-          float hearthGlow = exp(-r * r * 6.0) * (0.28 + uAudio * 0.12);
-          float stitchOuter = smoothstep(0.012, 0.0, abs(r - 0.75));
-          float stitchInner = smoothstep(0.008, 0.0, abs(r - 0.705)) * (0.55 + 0.45 * step(0.1, sin(angle * 72.0)));
-          vec3 brassCol = mix(vec3(0.78, 0.58, 0.26), uRimColor, 0.35);
-          vec3 col0 = velvetBase + vec3(1.0, 0.64, 0.28) * hearthGlow + brassCol * (stitchOuter * 0.72 + stitchInner * 0.48);
-          float alpha0 = clamp(skirtMask * 0.88 + stitchOuter * 0.4, 0.0, 0.92);
+          // (0) Nebula: Holographic Energy Ripple Waves
+          float pulseWave = sin(r * 28.0 - uTime * 2.6) * 0.5 + 0.5;
+          float holoRings = pow(pulseWave, 6.0) * smoothstep(0.95, 0.15, r) * (0.45 + uAudio * 0.35);
+          float coreGlow0 = exp(-r * r * 5.2) * (0.36 + uAudio * 0.22);
+          float orbitLine = smoothstep(0.014, 0.0, abs(r - 0.68));
+          vec3 col0 = mix(uCustomB * 0.55, uCustomA, clamp(holoRings + orbitLine, 0.0, 1.0)) + uCustomA * coreGlow0;
+          float alpha0 = clamp((coreGlow0 + holoRings * 0.65 + orbitLine * 0.55) * outerFade, 0.0, 0.78);
 
-          // (1) Nordic Silent Pine: Obsidian Black-Ice Lake + Warm Cabin Candle Reflection + Snow Mist Rim
-          vec3 blackIce = mix(vec3(0.018, 0.048, 0.075), uCoreColor * 0.52, 0.45);
-          float iceGrain = sin(vLocal.x * 21.0 + sin(vLocal.y * 17.0)) * 0.015;
-          float candlePool = exp(-r * r * 7.8) * (0.24 + uAudio * 0.1);
-          float snowShore = smoothstep(0.52, 0.82, r) * smoothstep(1.0, 0.74, r);
-          float subtleCrack = smoothstep(0.012, 0.0, abs(r - 0.62 + sin(angle * 5.0) * 0.025)) * 0.16;
-          vec3 col1 = blackIce + iceGrain + vec3(1.0, 0.76, 0.44) * candlePool + vec3(0.76, 0.86, 0.94) * (snowShore * 0.26 + subtleCrack);
-          float alpha1 = smoothstep(1.0, 0.68, r) * 0.82;
+          // (1) Cosmic Orrery: Engraved Brass Astronomical Star-Chart Dial
+          float chartDisk = smoothstep(0.86, 0.82, r);
+          vec3 obsidian = vec3(0.03, 0.05, 0.1);
+          float ringOuter = smoothstep(0.011, 0.0, abs(r - 0.8));
+          float ringMid = smoothstep(0.008, 0.0, abs(r - 0.58));
+          float ringInner = smoothstep(0.008, 0.0, abs(r - 0.32));
+          float degreeTicks = smoothstep(0.68, 0.7, r) * smoothstep(0.78, 0.76, r) * smoothstep(0.88, 0.98, cos(angle * 36.0 + uTime * 0.15)) * 0.65;
+          float meridian = smoothstep(0.01, 0.0, abs(sin(angle * 4.0))) * smoothstep(0.8, 0.2, r) * 0.22;
+          vec3 brass = vec3(0.88, 0.71, 0.38);
+          float brassMask = clamp(ringOuter + ringMid * 0.75 + ringInner * 0.65 + degreeTicks + meridian, 0.0, 1.0);
+          vec3 col1 = mix(obsidian + uCustomA * exp(-r * r * 5.0) * 0.2, brass, brassMask);
+          float alpha1 = chartDisk * 0.88;
 
-          // (2) Nutcracker Theatre: Dark Walnut & Engraved Brass Clockwork Music-Box Turntable
-          float stageDisk = smoothstep(0.86, 0.82, r);
-          float woodGrain = sin(r * 95.0 + sin(angle * 6.0) * 1.5) * 0.012;
-          vec3 walnutBase = vec3(0.078, 0.044, 0.032) + woodGrain;
-          float spotPool = exp(-r * r * 3.2) * (0.22 + uAudio * 0.09);
-          float brassRing1 = smoothstep(0.011, 0.0, abs(r - 0.81));
-          float brassRing2 = smoothstep(0.008, 0.0, abs(r - 0.67));
-          float brassRing3 = smoothstep(0.007, 0.0, abs(r - 0.38));
-          float dialBand = smoothstep(0.69, 0.71, r) * smoothstep(0.79, 0.77, r);
-          float majorTicks = dialBand * smoothstep(0.92, 0.98, cos(angle * 24.0)) * 0.65;
-          float minorTicks = dialBand * smoothstep(0.84, 0.95, cos(angle * 72.0)) * 0.28;
-          vec3 antiqueBrass = mix(vec3(0.82, 0.64, 0.34), uRimColor, 0.3);
-          float brassMask = clamp(brassRing1 * 0.85 + brassRing2 * 0.55 + brassRing3 * 0.45 + majorTicks + minorTicks, 0.0, 1.0);
-          vec3 col2 = mix(walnutBase + vec3(1.0, 0.82, 0.56) * spotPool, antiqueBrass, brassMask);
-          float alpha2 = clamp(stageDisk * 0.92, 0.0, 0.94);
+          // (2) Patisserie: Porcelain Tier Platter with Gold Filigree Scallop Rim
+          float scallopR = r + sin(angle * 24.0) * 0.012;
+          float platter = smoothstep(0.82, 0.79, scallopR);
+          vec3 porcelain = vec3(0.18, 0.11, 0.15) + exp(-r * r * 4.0) * vec3(0.16, 0.09, 0.11);
+          float goldRim = smoothstep(0.015, 0.0, abs(scallopR - 0.785));
+          float innerFiligree = smoothstep(0.009, 0.0, abs(r - 0.64));
+          vec3 roseGold = vec3(0.95, 0.76, 0.56);
+          vec3 col2 = mix(porcelain, roseGold, clamp(goldRim + innerFiligree * 0.65, 0.0, 1.0));
+          float alpha2 = platter * 0.86;
 
-          // (3) Cinema Classic: De-Glared Crystalline Frosted Mirror
-          float centerPool = exp(-r * r * 4.5) * (0.32 + uAudio * 0.16);
-          float ring1 = smoothstep(0.02, 0.0, abs(r - 0.56));
-          float ring2 = smoothstep(0.013, 0.0, abs(r - 0.78));
-          float ripple = sin(r * 24.0 - uTime * 1.4) * 0.5 + 0.5;
-          float frostShimmer = pow(ripple, 5.0) * smoothstep(0.95, 0.25, r) * 0.12;
-          float outerFade = smoothstep(1.0, 0.62, r);
-          vec3 col3 = mix(uCoreColor * 0.65, uRimColor * 0.82, clamp(ring1 * 0.7 + ring2 * 0.5 + frostShimmer * 1.5, 0.0, 1.0));
-          float alpha3 = clamp((centerPool + ring1 * 0.26 + ring2 * 0.18 + frostShimmer + 0.18) * outerFade, 0.0, 0.58);
+          // (3) Origami: Zen Water Pond with Expanding Golden Lotus Ripples
+          vec3 pondBase = mix(vec3(0.02, 0.07, 0.07), uCoreColor * 0.5, 0.4);
+          float waterRipples = pow(sin(r * 22.0 - uTime * 1.4) * 0.5 + 0.5, 7.0) * smoothstep(0.95, 0.12, r);
+          float lanternPool = exp(-r * r * 6.0) * (0.34 + uAudio * 0.15);
+          vec3 col3 = pondBase + vec3(1.0, 0.75, 0.38) * (lanternPool + waterRipples * 0.42);
+          float alpha3 = outerFade * 0.82;
 
           vec4 w = uStyleWeights;
           vec3 finalCol = col0 * w.x + col1 * w.y + col2 * w.z + col3 * w.w;
           float finalAlpha = (alpha0 * w.x + alpha1 * w.y + alpha2 * w.z + alpha3 * w.w) * uVisibility;
 
           if (finalAlpha < 0.005) discard;
-          gl_FragColor = vec4(finalCol, clamp(finalAlpha, 0.0, 0.95));
+          gl_FragColor = vec4(finalCol, clamp(finalAlpha, 0.0, 0.94));
         }
       `,
     });
@@ -222,7 +472,7 @@ export class ShaderEffects {
   }
 
   /* --------------------------------------------------------------------------
-   * 3A. Spiral Ribbon (Satin Silk Drape in Theatre / Soft Champagne in Cinema)
+   * 4A. Spiral Stream / Caramel Silk Ribbon
    * ----------------------------------------------------------------------- */
   #createSpiralRibbon() {
     const points = [];
@@ -253,8 +503,8 @@ export class ShaderEffects {
         uTubeFactor: { value: 0.0 },
         uSilkMode: { value: 0.0 },
         uGlowIntensity: { value: CONFIG.defaults.ribbonGlow },
-        uColorA: { value: new THREE.Color(THEMES.champagne.ribbonA) },
-        uColorB: { value: new THREE.Color(THEMES.champagne.ribbonB) },
+        uColorA: { value: new THREE.Color(THEMES.aurora.ribbonA) },
+        uColorB: { value: new THREE.Color(THEMES.aurora.ribbonB) },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -289,15 +539,12 @@ export class ShaderEffects {
           float endFade = smoothstep(0.0, 0.07, vUv.x) * smoothstep(1.0, 0.91, vUv.x);
           float across = sin(vUv.y * 3.14159);
 
-          // Satin silk fabric shading (rich dark-gold sheen on folds, zero neon blowout)
-          float silkSheen = pow(across, 0.65) * (0.42 + 0.35 * pow(flow2, 2.0));
-          float goldHem = smoothstep(0.28, 0.05, across) * 0.45;
-          vec3 silkCol = mix(uColorB * 0.48, uColorA * 0.78, silkSheen + goldHem);
-          float silkAlpha = (0.42 + silkSheen * 0.36) * endFade;
+          float silkSheen = pow(across, 0.65) * (0.45 + 0.38 * pow(flow2, 2.0));
+          vec3 silkCol = mix(uColorB * 0.55, uColorA * 0.88, silkSheen);
+          float silkAlpha = (0.46 + silkSheen * 0.36) * endFade;
 
-          // Cinema classic warm champagne stream (de-glared)
           float shimmer = pow(flow1, 3.5) * 0.65 + flow2 * 0.3 + 0.2;
-          vec3 streamCol = mix(uColorB, uColorA, clamp(flow1 + 0.18, 0.0, 1.0)) * (0.68 + flow1 * 0.28) * (1.0 + uAudio * 0.35);
+          vec3 streamCol = mix(uColorB, uColorA, clamp(flow1 + 0.18, 0.0, 1.0)) * (0.72 + flow1 * 0.28) * (1.0 + uAudio * 0.35);
           float streamAlpha = clamp(shimmer * (0.45 + 0.55 * across) * endFade * 0.72, 0.0, 0.82);
 
           vec3 col = mix(streamCol, silkCol, uSilkMode);
@@ -314,7 +561,7 @@ export class ShaderEffects {
   }
 
   /* --------------------------------------------------------------------------
-   * 3B. Warm 2200K Tungsten Fairy String-Light Garland (Nestled inside pine boughs)
+   * 4B. Floating Fairy Sparks Garland
    * ----------------------------------------------------------------------- */
   #createFairyLights() {
     const count = CONFIG.counts.fairyLights;
@@ -333,9 +580,7 @@ export class ShaderEffects {
       const t = (i + 0.5) / count;
       const y = t * (height * 0.94) - halfH + 0.35 + (Math.random() - 0.5) * 0.38;
       const rCone = Math.max(0.45, radius * (1.0 - t * 0.95));
-      // Tuck bulbs directly onto and slightly inside the pine boughs (0.82..1.03 of cone radius)
-      const depthNest = 0.83 + (i % 5) * 0.048 + (Math.random() - 0.5) * 0.04;
-      const r = rCone * depthNest;
+      const r = rCone * (0.85 + (i % 5) * 0.045);
       const angle = t * Math.PI * 2 * loops + (Math.random() - 0.5) * 0.16;
 
       posTree[i3] = Math.cos(angle) * r;
@@ -351,9 +596,9 @@ export class ShaderEffects {
       posText[i3 + 1] = tmp.y;
       posText[i3 + 2] = tmp.z;
 
-      bulbAttr[i3] = 0.78 + Math.random() * 0.55; // size variation
-      bulbAttr[i3 + 1] = Math.random() * Math.PI * 2; // twinkle phase
-      bulbAttr[i3 + 2] = Math.random(); // warm color temperature variation
+      bulbAttr[i3] = 0.78 + Math.random() * 0.55;
+      bulbAttr[i3 + 1] = Math.random() * Math.PI * 2;
+      bulbAttr[i3 + 2] = Math.random();
     }
 
     this.fairyGeo = new THREE.BufferGeometry();
@@ -374,9 +619,9 @@ export class ShaderEffects {
         uWeightText: { value: 0.0 },
         uSwirlImpulse: { value: 0.0 },
         uAudio: { value: 0.0 },
-        uIntensity: { value: 0.82 },
-        uWarmth: { value: 1.0 },
-        uThemeTint: { value: new THREE.Color(THEMES.champagne.ribbonA) },
+        uIntensity: { value: 0.0 },
+        uWarmth: { value: 0.8 },
+        uThemeTint: { value: this.customColors.colorA.clone() },
       },
       vertexShader: /* glsl */ `
         attribute vec3 aPosScatter;
@@ -396,7 +641,6 @@ export class ShaderEffects {
 
         void main() {
           vec3 p = position * uWeightTree + aPosScatter * uWeightScatter + aPosText * uWeightText;
-
           if (uSwirlImpulse > 0.005) {
             float swirlAngle = uSwirlImpulse * (1.7 + aBulb.z * 1.2);
             float cs = cos(swirlAngle);
@@ -407,7 +651,6 @@ export class ShaderEffects {
           vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mvPosition;
 
-          // Gentle warm filament breathing (never harsh strobe)
           float breath = 0.72 + 0.28 * sin(uTime * (1.6 + aBulb.x * 1.1) + aBulb.y);
           vGlow = breath * (1.0 + uAudio * 0.28);
           vTemp = aBulb.z;
@@ -429,15 +672,14 @@ export class ShaderEffects {
           float d = length(uv);
           if (d > 0.5) discard;
 
-          // Pinpoint filament core triggers selective bloom; surrounding amber aura stays soft
           float filament = exp(-d * 17.5);
           float aura = exp(-d * 5.6) * 0.34;
 
-          vec3 tungstenCore = vec3(1.0, 0.91, 0.72);
-          vec3 tungstenAmber = mix(vec3(1.0, 0.56, 0.16), vec3(1.0, 0.72, 0.34), vTemp);
-          vec3 amberMixed = mix(uThemeTint * 0.85, tungstenAmber, uWarmth);
+          vec3 tungstenCore = vec3(1.0, 0.92, 0.76);
+          vec3 tungstenAmber = mix(vec3(1.0, 0.58, 0.2), vec3(1.0, 0.76, 0.4), vTemp);
+          vec3 amberMixed = mix(uThemeTint, tungstenAmber, uWarmth);
 
-          vec3 col = tungstenCore * (filament * 1.25) + amberMixed * aura;
+          vec3 col = tungstenCore * (filament * 1.2) + amberMixed * aura;
           float alpha = clamp((filament + aura) * vGlow * uIntensity, 0.0, 0.96);
 
           if (alpha < 0.006) discard;
@@ -452,7 +694,7 @@ export class ShaderEffects {
   }
 
   /* --------------------------------------------------------------------------
-   * 4. Overhead Theatrical Pin-Spot Volumetric Beam (Nutcracker Stage)
+   * 5. Overhead Pin-Spot Volumetric Light Shaft
    * ----------------------------------------------------------------------- */
   #createSpotlightBeam() {
     const geo = new THREE.ConeGeometry(13.6, 44, 48, 1, true);
@@ -484,12 +726,10 @@ export class ShaderEffects {
 
         void main() {
           if (uBeamVis < 0.004) discard;
-          // Soft Fresnel silhouette falloff so cone edges completely disappear into air
           float facing = pow(abs(vViewNormal.z), 2.35);
-          // Vertical attenuation: concentrated softly near top lamp, gently washing over tree base
           float verticalFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.72, vUv.y) * (0.45 + 0.55 * vUv.y);
           float shimmer = 0.92 + 0.08 * sin(vUv.y * 12.0 - uTime * 0.9);
-          float alpha = facing * verticalFade * shimmer * 0.075 * uBeamVis;
+          float alpha = facing * verticalFade * shimmer * 0.072 * uBeamVis;
           if (alpha < 0.0015) discard;
           gl_FragColor = vec4(uBeamColor, alpha);
         }
@@ -505,7 +745,7 @@ export class ShaderEffects {
   }
 
   /* --------------------------------------------------------------------------
-   * 5. De-Glared GPU-Morphed Stardust Field with Helical Vortex Swirl
+   * 6. Ambient Outer Stardust Halo (Synced to Custom Particle Colors & Rainbow!)
    * ----------------------------------------------------------------------- */
   #createStardustField() {
     const count = CONFIG.counts.dust;
@@ -520,10 +760,9 @@ export class ShaderEffects {
     const tmp = new THREE.Vector3();
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
-
       const t = Math.random();
       const y = t * (height + 2.4) - halfH - 1.2;
-      const rCone = (radius + 2.6) * (1.0 - t * 0.88) + 0.8 + Math.random() * 2.4;
+      const rCone = (radius + 2.4) * (1.0 - t * 0.88) + 0.8 + Math.random() * 2.6;
       const angle = Math.random() * Math.PI * 2;
       posTree[i3] = Math.cos(angle) * rCone;
       posTree[i3 + 1] = y;
@@ -561,11 +800,12 @@ export class ShaderEffects {
         uWeightText: { value: 0.0 },
         uSwirlImpulse: { value: 0.0 },
         uAudio: { value: 0.0 },
-        uTreeOpacity: { value: 0.22 },
-        uDustBrightness: { value: 0.82 },
-        uSizeScale: { value: 0.74 },
-        uColorA: { value: new THREE.Color(THEMES.champagne.dustA) },
-        uColorB: { value: new THREE.Color(THEMES.champagne.dustB) },
+        uTreeOpacity: { value: 0.42 },
+        uDustBrightness: { value: 0.92 },
+        uSizeScale: { value: 0.88 },
+        uColorA: { value: this.customColors.colorA.clone() },
+        uColorB: { value: this.customColors.colorB.clone() },
+        uRainbow: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         attribute vec3 aPosScatter;
@@ -603,25 +843,30 @@ export class ShaderEffects {
           vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mvPosition;
 
-          float twinkle = 0.45 + 0.55 * sin(uTime * (2.1 + aRandom.x * 1.5) + aRandom.y * 6.28);
-          vTwinkle = twinkle;
+          vTwinkle = 0.45 + 0.55 * sin(uTime * (2.1 + aRandom.x * 1.5) + aRandom.y * 6.28);
           vColorMix = aRandom.z;
 
-          float treeBase = 17.5 * uSizeScale;
-          float baseSize = mix(treeBase, 23.0, uWeightScatter) * aRandom.x;
-          baseSize = mix(baseSize, 21.0 * aRandom.x, uWeightText);
+          float treeBase = 92.0 * uSizeScale;
+          float baseSize = mix(treeBase, 118.0, uWeightScatter) * aRandom.x;
+          baseSize = mix(baseSize, 108.0 * aRandom.x, uWeightText);
           float audioScale = 1.0 + uAudio * 0.38 + uSwirlImpulse * 0.28;
-          gl_PointSize = clamp((baseSize * audioScale * uPixelRatio) / max(-mvPosition.z, 1.0), 1.4, 20.0);
+          gl_PointSize = clamp((baseSize * audioScale * uPixelRatio) / max(-mvPosition.z, 1.0), 1.8, 20.0);
         }
       `,
       fragmentShader: /* glsl */ `
+        uniform float uTime;
         uniform vec3 uColorA;
         uniform vec3 uColorB;
+        uniform float uRainbow;
         uniform float uWeightTree;
         uniform float uTreeOpacity;
         uniform float uDustBrightness;
         varying float vTwinkle;
         varying float vColorMix;
+
+        vec3 spectral(float t) {
+          return 0.56 + 0.44 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+        }
 
         void main() {
           vec2 uv = gl_PointCoord - 0.5;
@@ -633,7 +878,11 @@ export class ShaderEffects {
                          + exp(-abs(uv.y) * 26.0) * exp(-abs(uv.x) * 5.8);
           float glow = clamp(core + crossRay * 0.28, 0.0, 1.0);
 
-          vec3 col = mix(uColorA, uColorB, vColorMix);
+          vec3 col = mix(uColorB, uColorA, vColorMix);
+          if (uRainbow > 0.5) {
+            col = mix(col, spectral(vColorMix - uTime * 0.14), 0.78);
+          }
+
           float modeOpacity = mix(0.88, uTreeOpacity, uWeightTree);
           float brightness = mix(1.05, uDustBrightness, uWeightTree);
           float alpha = glow * (0.42 + 0.58 * vTwinkle) * modeOpacity;
@@ -651,26 +900,8 @@ export class ShaderEffects {
     this.lastMode = 'TREE';
   }
 
-  triggerVortexImpulse(strength = 1.0) {
-    this.swirlImpulse = Math.min(1.35, Math.max(this.swirlImpulse, strength));
-  }
-
-  setTextTargetPositions(flatFloat32) {
-    const attr = this.dustGeo.getAttribute('aPosText');
-    if (flatFloat32.length >= attr.array.length) {
-      attr.array.set(flatFloat32.subarray(0, attr.array.length));
-      attr.needsUpdate = true;
-    }
-
-    const fairyAttr = this.fairyGeo.getAttribute('aPosText');
-    if (fairyAttr && flatFloat32.length >= fairyAttr.array.length) {
-      fairyAttr.array.set(flatFloat32.subarray(0, fairyAttr.array.length));
-      fairyAttr.needsUpdate = true;
-    }
-  }
-
   /* --------------------------------------------------------------------------
-   * 6. Atmospheric Bokeh Snowfall (NormalBlending prevents additive white-out!)
+   * 7. Atmospheric Bokeh Snowfall
    * ----------------------------------------------------------------------- */
   #createSnowfall() {
     const count = CONFIG.counts.snow;
@@ -700,7 +931,7 @@ export class ShaderEffects {
         uTime: { value: 0 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
         uDensity: { value: CONFIG.defaults.snowDensity },
-        uSnowOpacity: { value: 0.42 },
+        uSnowOpacity: { value: 0.4 },
         uColor: { value: new THREE.Color(0xdce8f5) },
       },
       vertexShader: /* glsl */ `
@@ -748,16 +979,42 @@ export class ShaderEffects {
     this.scene.add(this.snowPoints);
   }
 
+  triggerVortexImpulse(strength = 1.0) {
+    this.swirlImpulse = Math.min(1.35, Math.max(this.swirlImpulse, strength));
+  }
+
+  setTextTargetPositions(flatDustFloat32, flatNebulaFloat32) {
+    const attr = this.dustGeo.getAttribute('aPosText');
+    if (flatDustFloat32 && flatDustFloat32.length >= attr.array.length) {
+      attr.array.set(flatDustFloat32.subarray(0, attr.array.length));
+      attr.needsUpdate = true;
+    }
+
+    const fairyAttr = this.fairyGeo.getAttribute('aPosText');
+    if (fairyAttr && flatDustFloat32 && flatDustFloat32.length >= fairyAttr.array.length) {
+      fairyAttr.array.set(flatDustFloat32.subarray(0, fairyAttr.array.length));
+      fairyAttr.needsUpdate = true;
+    }
+
+    const nebAttr = this.nebulaGeo.getAttribute('aPosText');
+    if (nebAttr && flatNebulaFloat32 && flatNebulaFloat32.length >= nebAttr.array.length) {
+      nebAttr.array.set(flatNebulaFloat32.subarray(0, nebAttr.array.length));
+      nebAttr.needsUpdate = true;
+    }
+  }
+
   applyScenicPreset(scenicId, immediate = false) {
-    const preset = SCENIC_PRESETS[scenicId] ?? SCENIC_PRESETS.heritage;
+    const id = normalizeScenicId(scenicId);
+    const preset = SCENIC_PRESETS[id] ?? SCENIC_PRESETS.nebula;
     this.currentScenicId = preset.id;
     const S = preset.shaders;
 
     if (immediate) {
-      this.styleWeights.heritage = preset.id === 'heritage' ? 1 : 0;
-      this.styleWeights.nordic = preset.id === 'nordic' ? 1 : 0;
-      this.styleWeights.theatre = preset.id === 'theatre' ? 1 : 0;
-      this.styleWeights.cinema = preset.id === 'cinema' ? 1 : 0;
+      this.styleWeights.nebula = preset.id === 'nebula' ? 1 : 0;
+      this.styleWeights.cosmic = preset.id === 'cosmic' ? 1 : 0;
+      this.styleWeights.patisserie = preset.id === 'patisserie' ? 1 : 0;
+      this.styleWeights.origami = preset.id === 'origami' ? 1 : 0;
+      this.nebulaVis = S.nebulaTreeActive;
 
       this.skyMat.uniforms.uAuroraStrength.value = S.skyAuroraStrength;
       this.skyMat.uniforms.uSkyBrightness.value = S.skyBrightness;
@@ -769,11 +1026,13 @@ export class ShaderEffects {
       this.dustMat.uniforms.uSizeScale.value = S.dustSizeScale;
       this.snowMat.uniforms.uSnowOpacity.value = S.snowOpacity;
       this.beamMat.uniforms.uBeamVis.value = S.spotlightBeam;
+    } else {
+      this.triggerVortexImpulse(0.9);
     }
   }
 
   applyTheme(themeId) {
-    const theme = THEMES[themeId] ?? THEMES.champagne;
+    const theme = THEMES[themeId] ?? THEMES.aurora;
     this.currentThemeId = theme.id;
 
     this.skyMat.uniforms.uColorTop.value.set(theme.bgTop);
@@ -787,24 +1046,44 @@ export class ShaderEffects {
 
     this.ribbonMat.uniforms.uColorA.value.set(theme.ribbonA);
     this.ribbonMat.uniforms.uColorB.value.set(theme.ribbonB);
-    this.fairyMat.uniforms.uThemeTint.value.set(theme.ribbonA);
+  }
 
-    this.dustMat.uniforms.uColorA.value.set(theme.dustA);
-    this.dustMat.uniforms.uColorB.value.set(theme.dustB);
+  /**
+   * Live update particle primary/secondary colors & rainbow spectrum flow across shaders!
+   */
+  applyParticleColors({ colorA, colorB, rainbow }) {
+    this.customColors.colorA.set(colorA);
+    this.customColors.colorB.set(colorB);
+    this.customColors.rainbow = rainbow ? 1.0 : 0.0;
+
+    this.nebulaMat.uniforms.uColorA.value.copy(this.customColors.colorA);
+    this.nebulaMat.uniforms.uColorB.value.copy(this.customColors.colorB);
+    this.nebulaMat.uniforms.uRainbow.value = this.customColors.rainbow;
+
+    this.dustMat.uniforms.uColorA.value.copy(this.customColors.colorA);
+    this.dustMat.uniforms.uColorB.value.copy(this.customColors.colorB);
+    this.dustMat.uniforms.uRainbow.value = this.customColors.rainbow;
+
+    this.iceMat.uniforms.uCustomA.value.copy(this.customColors.colorA);
+    this.iceMat.uniforms.uCustomB.value.copy(this.customColors.colorB);
+    this.fairyMat.uniforms.uThemeTint.value.copy(this.customColors.colorA);
+    this.ribbonMat.uniforms.uColorA.value.copy(this.customColors.colorA);
+    this.ribbonMat.uniforms.uColorB.value.copy(this.customColors.colorB);
   }
 
   setPixelRatio(dpr) {
+    this.nebulaMat.uniforms.uPixelRatio.value = dpr;
     this.dustMat.uniforms.uPixelRatio.value = dpr;
     this.snowMat.uniforms.uPixelRatio.value = dpr;
     this.fairyMat.uniforms.uPixelRatio.value = dpr;
   }
 
   update(dt, state, audioEnergy, elapsedTime) {
-    const audio = Math.min(1.2, audioEnergy * state.settings.audioReactivity);
+    const preset = SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.nebula;
+    const S = preset.shaders;
+    const audio = Math.min(1.25, audioEnergy * state.settings.audioReactivity);
     const isTextMode = state.mode === 'TEXT' || state.mode.startsWith('NUM_');
     const isTree = state.mode === 'TREE';
-    const preset = SCENIC_PRESETS[this.currentScenicId] ?? SCENIC_PRESETS.heritage;
-    const S = preset.shaders;
 
     if (state.mode !== this.lastMode) {
       this.lastMode = state.mode;
@@ -814,85 +1093,58 @@ export class ShaderEffects {
     }
     this.swirlImpulse = damp(this.swirlImpulse, 0, 2.6, dt);
 
-    // Smoothly damp scenic shader parameters across the 4 Set Designs
-    const rate = 3.8;
-    this.skyMat.uniforms.uAuroraStrength.value = damp(
-      this.skyMat.uniforms.uAuroraStrength.value,
-      S.skyAuroraStrength,
-      rate,
-      dt
+    const morphRate = 3.8;
+    this.styleWeights.nebula = damp(this.styleWeights.nebula, preset.id === 'nebula' ? 1 : 0, morphRate, dt);
+    this.styleWeights.cosmic = damp(this.styleWeights.cosmic, preset.id === 'cosmic' ? 1 : 0, morphRate, dt);
+    this.styleWeights.patisserie = damp(this.styleWeights.patisserie, preset.id === 'patisserie' ? 1 : 0, morphRate, dt);
+    this.styleWeights.origami = damp(this.styleWeights.origami, preset.id === 'origami' ? 1 : 0, morphRate, dt);
+    const wSum =
+      this.styleWeights.nebula +
+        this.styleWeights.cosmic +
+        this.styleWeights.patisserie +
+        this.styleWeights.origami || 1;
+    this.iceMat.uniforms.uStyleWeights.value.set(
+      this.styleWeights.nebula / wSum,
+      this.styleWeights.cosmic / wSum,
+      this.styleWeights.patisserie / wSum,
+      this.styleWeights.origami / wSum
     );
-    this.skyMat.uniforms.uSkyBrightness.value = damp(
-      this.skyMat.uniforms.uSkyBrightness.value,
-      S.skyBrightness,
-      rate,
-      dt
-    );
+
+    // Pure Light-Particle Nebula Tree visibility & morphing
+    this.nebulaVis = damp(this.nebulaVis, S.nebulaTreeActive, 4.2, dt);
+    this.nebulaMat.uniforms.uVisibility.value = this.nebulaVis * clampGlow(state.settings.ribbonGlow);
+    this.nebulaPoints.visible = this.nebulaVis > 0.01;
+
+    // Sky dome
+    this.skyMat.uniforms.uAuroraStrength.value = damp(this.skyMat.uniforms.uAuroraStrength.value, S.skyAuroraStrength, morphRate, dt);
+    this.skyMat.uniforms.uSkyBrightness.value = damp(this.skyMat.uniforms.uSkyBrightness.value, S.skyBrightness, morphRate, dt);
     this.skyMat.uniforms.uTime.value = elapsedTime;
     this.skyMat.uniforms.uAudio.value = audio;
 
-    // Cross-dissolve 4-in-1 Stage Pedestal weights
-    this.styleWeights.heritage = damp(this.styleWeights.heritage, preset.id === 'heritage' ? 1 : 0, rate, dt);
-    this.styleWeights.nordic = damp(this.styleWeights.nordic, preset.id === 'nordic' ? 1 : 0, rate, dt);
-    this.styleWeights.theatre = damp(this.styleWeights.theatre, preset.id === 'theatre' ? 1 : 0, rate, dt);
-    this.styleWeights.cinema = damp(this.styleWeights.cinema, preset.id === 'cinema' ? 1 : 0, rate, dt);
-    const wSum =
-      this.styleWeights.heritage +
-        this.styleWeights.nordic +
-        this.styleWeights.theatre +
-        this.styleWeights.cinema || 1;
-    this.iceMat.uniforms.uStyleWeights.value.set(
-      this.styleWeights.heritage / wSum,
-      this.styleWeights.nordic / wSum,
-      this.styleWeights.theatre / wSum,
-      this.styleWeights.cinema / wSum
-    );
-
+    // Stage pedestal
     const targetIceVis = isTree ? 1.0 : 0.0;
-    this.iceMat.uniforms.uVisibility.value = damp(
-      this.iceMat.uniforms.uVisibility.value,
-      targetIceVis,
-      3.5,
-      dt
-    );
+    this.iceMat.uniforms.uVisibility.value = damp(this.iceMat.uniforms.uVisibility.value, targetIceVis, 3.5, dt);
     this.iceMat.uniforms.uTime.value = elapsedTime;
     this.iceMat.uniforms.uAudio.value = audio;
     this.iceBaseMesh.visible = this.iceMat.uniforms.uVisibility.value > 0.01;
 
-    // Spiral ribbon (Satin Silk Drape or Cinema Stream)
-    const targetRibbonVis = isTree ? 1.0 : 0.0;
-    this.ribbonMat.uniforms.uVisibility.value = damp(
-      this.ribbonMat.uniforms.uVisibility.value,
-      targetRibbonVis,
-      3.5,
-      dt
-    );
-    this.ribbonMat.uniforms.uTubeFactor.value = damp(
-      this.ribbonMat.uniforms.uTubeFactor.value,
-      S.ribbonTubeFactor,
-      rate,
-      dt
-    );
-    this.ribbonMat.uniforms.uSilkMode.value = damp(
-      this.ribbonMat.uniforms.uSilkMode.value,
-      S.ribbonSilkMode,
-      rate,
-      dt
-    );
+    // Spiral ribbon
+    this.ribbonMat.uniforms.uVisibility.value = damp(this.ribbonMat.uniforms.uVisibility.value, isTree ? 1 : 0, 3.5, dt);
+    this.ribbonMat.uniforms.uTubeFactor.value = damp(this.ribbonMat.uniforms.uTubeFactor.value, S.ribbonTubeFactor, morphRate, dt);
+    this.ribbonMat.uniforms.uSilkMode.value = damp(this.ribbonMat.uniforms.uSilkMode.value, S.ribbonSilkMode, morphRate, dt);
     this.ribbonMat.uniforms.uTime.value = elapsedTime;
     this.ribbonMat.uniforms.uAudio.value = audio;
     this.ribbonMat.uniforms.uGlowIntensity.value = state.settings.ribbonGlow;
     this.ribbonMesh.visible =
-      this.ribbonMat.uniforms.uVisibility.value * this.ribbonMat.uniforms.uTubeFactor.value > 0.01 &&
-      state.settings.ribbonGlow > 0.01;
+      this.ribbonMat.uniforms.uVisibility.value * this.ribbonMat.uniforms.uTubeFactor.value > 0.008;
 
-    // Theatrical overhead spotlight shaft
+    // Spotlight shaft
     const targetBeam = isTree ? S.spotlightBeam : 0.0;
     this.beamMat.uniforms.uBeamVis.value = damp(this.beamMat.uniforms.uBeamVis.value, targetBeam, 3.2, dt);
     this.beamMat.uniforms.uTime.value = elapsedTime;
-    this.beamMesh.visible = this.beamMat.uniforms.uBeamVis.value > 0.005;
+    this.beamMesh.visible = this.beamMat.uniforms.uBeamVis.value > 0.004;
 
-    // GPU Stardust + Fairy String Lights morph weights
+    // Morph weights shared across Nebula Core, Stardust & Fairy Sparks
     const targetTree = isTree ? 1 : 0;
     const targetText = isTextMode ? 1 : 0;
     const targetScatter = !isTree && !isTextMode ? 1 : 0;
@@ -900,62 +1152,47 @@ export class ShaderEffects {
     this.dustWeights.tree = damp(this.dustWeights.tree, targetTree, 3.2, dt);
     this.dustWeights.scatter = damp(this.dustWeights.scatter, targetScatter, 3.2, dt);
     this.dustWeights.text = damp(this.dustWeights.text, targetText, 3.8, dt);
-
     const sum = this.dustWeights.tree + this.dustWeights.scatter + this.dustWeights.text || 1;
     const wTree = this.dustWeights.tree / sum;
     const wScatter = this.dustWeights.scatter / sum;
     const wText = this.dustWeights.text / sum;
 
-    this.dustMat.uniforms.uWeightTree.value = wTree;
-    this.dustMat.uniforms.uWeightScatter.value = wScatter;
-    this.dustMat.uniforms.uWeightText.value = wText;
-    this.dustMat.uniforms.uSwirlImpulse.value = this.swirlImpulse;
-    this.dustMat.uniforms.uTime.value = elapsedTime;
-    this.dustMat.uniforms.uAudio.value = audio;
-    this.dustMat.uniforms.uTreeOpacity.value = damp(
-      this.dustMat.uniforms.uTreeOpacity.value,
-      S.dustTreeOpacity,
-      rate,
-      dt
-    );
-    this.dustMat.uniforms.uDustBrightness.value = damp(
-      this.dustMat.uniforms.uDustBrightness.value,
-      S.dustBrightness,
-      rate,
-      dt
-    );
-    this.dustMat.uniforms.uSizeScale.value = damp(
-      this.dustMat.uniforms.uSizeScale.value,
-      S.dustSizeScale,
-      rate,
-      dt
-    );
+    if (this.nebulaPoints.visible) {
+      this.nebulaMat.uniforms.uWeightTree.value = wTree;
+      this.nebulaMat.uniforms.uWeightScatter.value = wScatter;
+      this.nebulaMat.uniforms.uWeightText.value = wText;
+      this.nebulaMat.uniforms.uSwirlImpulse.value = this.swirlImpulse;
+      this.nebulaMat.uniforms.uTime.value = elapsedTime;
+      this.nebulaMat.uniforms.uAudio.value = audio;
+    }
 
-    // Warm Tungsten Fairy String-Light Garland
+    const fairyTarget = S.fairyLightFactor * state.settings.ribbonGlow * (isTree ? 1.0 : 0.45);
+    this.fairyMat.uniforms.uIntensity.value = damp(this.fairyMat.uniforms.uIntensity.value, fairyTarget, 3.8, dt);
+    this.fairyMat.uniforms.uWarmth.value = damp(this.fairyMat.uniforms.uWarmth.value, S.fairyWarmth, morphRate, dt);
     this.fairyMat.uniforms.uWeightTree.value = wTree;
     this.fairyMat.uniforms.uWeightScatter.value = wScatter;
     this.fairyMat.uniforms.uWeightText.value = wText;
     this.fairyMat.uniforms.uSwirlImpulse.value = this.swirlImpulse;
     this.fairyMat.uniforms.uTime.value = elapsedTime;
     this.fairyMat.uniforms.uAudio.value = audio;
-    this.fairyMat.uniforms.uWarmth.value = damp(this.fairyMat.uniforms.uWarmth.value, S.fairyWarmth, rate, dt);
-    const targetFairyIntensity = state.settings.ribbonGlow * S.fairyLightFactor;
-    this.fairyMat.uniforms.uIntensity.value = damp(
-      this.fairyMat.uniforms.uIntensity.value,
-      targetFairyIntensity,
-      rate,
-      dt
-    );
     this.fairyPoints.visible = this.fairyMat.uniforms.uIntensity.value > 0.01;
 
-    // Atmospheric Snowfall
+    this.dustMat.uniforms.uTreeOpacity.value = damp(this.dustMat.uniforms.uTreeOpacity.value, S.dustTreeOpacity, morphRate, dt);
+    this.dustMat.uniforms.uDustBrightness.value = damp(this.dustMat.uniforms.uDustBrightness.value, S.dustBrightness, morphRate, dt);
+    this.dustMat.uniforms.uSizeScale.value = damp(this.dustMat.uniforms.uSizeScale.value, S.dustSizeScale, morphRate, dt);
+    this.dustMat.uniforms.uWeightTree.value = wTree;
+    this.dustMat.uniforms.uWeightScatter.value = wScatter;
+    this.dustMat.uniforms.uWeightText.value = wText;
+    this.dustMat.uniforms.uSwirlImpulse.value = this.swirlImpulse;
+    this.dustMat.uniforms.uTime.value = elapsedTime;
+    this.dustMat.uniforms.uAudio.value = audio;
+
+    this.snowMat.uniforms.uSnowOpacity.value = damp(this.snowMat.uniforms.uSnowOpacity.value, S.snowOpacity, morphRate, dt);
     this.snowMat.uniforms.uTime.value = state.reducedMotion ? elapsedTime * 0.25 : elapsedTime;
     this.snowMat.uniforms.uDensity.value = state.settings.snowDensity;
-    this.snowMat.uniforms.uSnowOpacity.value = damp(
-      this.snowMat.uniforms.uSnowOpacity.value,
-      S.snowOpacity,
-      rate,
-      dt
-    );
   }
+}
+
+function clampGlow(v) {
+  return Math.max(0.25, Math.min(1.5, v));
 }
