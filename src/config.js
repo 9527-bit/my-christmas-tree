@@ -169,9 +169,9 @@ export const CONFIG = {
     modelPath: './assets/models/hand_landmarker.task',
   },
   preloadImages: [
-    { url: './assets/photos/default-1.jpg', caption: 'Christmas Eve' },
-    { url: './assets/photos/default-2.jpg', caption: 'Winter Starlight' },
-    { url: './assets/photos/default-3.jpg', caption: 'Warm Wishes 2026' },
+    { url: './assets/photos/default-1.jpg?v=5.1', caption: '' },
+    { url: './assets/photos/default-2.jpg?v=5.1', caption: '' },
+    { url: './assets/photos/default-3.jpg?v=5.1', caption: '' },
   ],
 };
 

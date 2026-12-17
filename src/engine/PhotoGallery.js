@@ -1,15 +1,17 @@
 /**
- * 3D Framed Polaroid & Live Photo (`实况照片`) Gallery Wall (4.2 Edition)
- * - Supports static photos AND dynamic 3D Live Photos (`THREE.VideoTexture`) with `◉ 实况` badge:
- *   1) Android Motion Photos (auto-extracted embedded MP4 from `.jpg`)
- *   2) Paired Apple Live Photos (`IMG_xxxx.JPG` + `IMG_xxxx.MOV`)
- *   3) Direct short video clips (`.mov` / `.mp4` / `.webm`, including iOS "Save as Video" Live Photos)
- * - Automatic client-side `createImageBitmap` downsampling to 1024px (prevents mobile VRAM crashes)
- * - Instant static cover display with seamless hot-swap to `VideoTexture` once buffered (zero black frames!)
+ * 3D Artisanal Slender Walnut Wood Picture Frame & Live Photo (`实况照片`) Gallery (5.1 Edition)
+ *
+ * - True 4-bar mitered 3D Walnut Wood Picture Frames (`border = 0.044`) with procedural wood-grain
+ *   albedo + fiber bump map, recessed inner rabbet, warm antique-brass inner liner, and wood backplate
+ *   (eliminates thick white Polaroid slabs while keeping uniform slender borders on ALL aspect ratios!)
+ * - Equal-visual-area sizing for Portrait (`9:16`, `3:4`), Square (`1:1`), and Landscape (`4:3`, `16:9`, `21:9`)
+ * - Viewport-aware `FOCUS` (`特写`) frustum fitting so wide landscape photos never clip on mobile portrait
+ *   and tall portrait photos never collide with top/bottom HUD on desktop widescreen
+ * - Full 3D Live Photo (`THREE.VideoTexture`) support with frosted-gold `◉ 实况 LIVE` badge
  */
 
 import * as THREE from 'three';
-import { CONFIG, PARTICLE_STAGE_PROFILE, THEMES } from '../config.js';
+import { CONFIG, THEMES } from '../config.js';
 import { damp, dampAlpha, sampleScatterPoint } from '../utils/math.js';
 import { createFallbackCardTexture } from '../utils/textures.js';
 import { parseMediaInputs } from '../utils/image.js';
@@ -19,29 +21,150 @@ const _worldTarget = new THREE.Vector3();
 const _invMainMatrix = new THREE.Matrix4();
 const _scaleVec = new THREE.Vector3();
 
+const FRAME_BORDER = 0.044; // Slender, realistic uniform wood molding width
+const FRAME_DEPTH = 0.054;  // True 3D wood profile depth
+const INNER_TRIM = 0.008;   // Delicate warm-brass inner fillet
+
 const FALLBACK_CARDS = [
   { title: 'MERRY', subtitle: 'CHRISTMAS 2026', palette: ['#16263d', '#09111f', '#e5c158'] },
   { title: 'WINTER', subtitle: 'MAGIC & LIGHT', palette: ['#112f3b', '#06151f', '#8ee5f5'] },
   { title: 'WARM', subtitle: 'HOLIDAY WISHES', palette: ['#3b1220', '#14050b', '#f2b880'] },
 ];
 
-function createCaptionPlateTexture(text) {
+/**
+ * Generates procedural warm American Walnut wood-grain albedo + micro-fiber bump textures
+ * in both horizontal-grain (top/bottom rails) and vertical-grain (left/right stiles) orientations.
+ */
+function createWalnutWoodMaterials() {
+  const size = 256;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  const cImg = cCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const nx = x / size;
+      const ny = y / size;
+
+      // Layered longitudinal walnut wood grain running along X axis
+      const ringWave =
+        Math.sin(ny * 38.0 + Math.sin(nx * 6.28318) * 1.6) * 0.5 +
+        Math.sin(ny * 92.0 + Math.cos(nx * 12.566) * 0.9) * 0.3 +
+        Math.sin(ny * 210.0 + nx * 18.85) * 0.2;
+
+      // Fine wood pore fibers
+      const poreHash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+      const finePore = (poreHash - Math.floor(poreHash) - 0.5) * 0.16;
+
+      const grain = Math.max(-1, Math.min(1, ringWave + finePore));
+      const t = grain * 0.5 + 0.5; // 0..1
+
+      // Rich satin walnut palette: deep espresso grain lines (#361e10) -> warm walnut heartwood (#754829)
+      const r = Math.round(54 + t * 66);
+      const g = Math.round(30 + t * 43);
+      const b = Math.round(16 + t * 25);
+
+      cImg.data[idx] = r;
+      cImg.data[idx + 1] = g;
+      cImg.data[idx + 2] = b;
+      cImg.data[idx + 3] = 255;
+
+      const bumpVal = Math.round(128 + grain * 95);
+      bImg.data[idx] = bumpVal;
+      bImg.data[idx + 1] = bumpVal;
+      bImg.data[idx + 2] = bumpVal;
+      bImg.data[idx + 3] = 255;
+    }
+  }
+
+  cCtx.putImageData(cImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+
+  const makeTexPair = (rotate90) => {
+    const map = new THREE.CanvasTexture(colorCanvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+
+    const bump = new THREE.CanvasTexture(bumpCanvas);
+    bump.wrapS = THREE.RepeatWrapping;
+    bump.wrapT = THREE.RepeatWrapping;
+
+    if (rotate90) {
+      map.center.set(0.5, 0.5);
+      map.rotation = Math.PI * 0.5;
+      bump.center.set(0.5, 0.5);
+      bump.rotation = Math.PI * 0.5;
+    }
+    return { map, bump };
+  };
+
+  const horiz = makeTexPair(false);
+  const vert = makeTexPair(true);
+
+  const matCommon = {
+    roughness: 0.58,
+    metalness: 0.05,
+    bumpScale: 0.014,
+    envMapIntensity: 0.28,
+  };
+
+  return {
+    railMat: new THREE.MeshStandardMaterial({
+      ...matCommon,
+      map: horiz.map,
+      bumpMap: horiz.bump,
+    }),
+    stileMat: new THREE.MeshStandardMaterial({
+      ...matCommon,
+      map: vert.map,
+      bumpMap: vert.bump,
+    }),
+    backMat: new THREE.MeshStandardMaterial({
+      ...matCommon,
+      color: 0xc8b29e,
+      map: vert.map,
+      roughness: 0.76,
+      bumpScale: 0.008,
+    }),
+    brassTrimMat: new THREE.MeshStandardMaterial({
+      color: 0xcfa358,
+      metalness: 0.74,
+      roughness: 0.36,
+      envMapIntensity: 0.45,
+    }),
+  };
+}
+
+function createCaptionPlaqueTexture(text) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 96;
+  canvas.width = 440;
+  canvas.height = 68;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#141923';
-  ctx.fillRect(0, 0, 512, 96);
-  ctx.strokeStyle = 'rgba(235, 198, 108, 0.5)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(6, 6, 500, 84);
+  ctx.beginPath();
+  ctx.roundRect(3, 3, 434, 62, 14);
+  ctx.fillStyle = 'rgba(26, 16, 10, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(218, 175, 102, 0.72)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
 
-  ctx.fillStyle = '#f9e7b2';
+  ctx.fillStyle = '#f8e6be';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '600 32px "Cinzel", "PingFang SC", Georgia, serif';
-  ctx.fillText(text.slice(0, 26), 256, 50);
+  ctx.font = '600 26px "Cinzel", "PingFang SC", Georgia, serif';
+  ctx.fillText(text.slice(0, 24), 220, 35);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -54,17 +177,15 @@ function createLiveBadgeTexture() {
   canvas.height = 76;
   const ctx = canvas.getContext('2d');
 
-  // Rounded frosted pill
   const r = 34;
   ctx.beginPath();
   ctx.roundRect(4, 4, 232, 68, r);
-  ctx.fillStyle = 'rgba(10, 16, 28, 0.78)';
+  ctx.fillStyle = 'rgba(14, 12, 10, 0.74)';
   ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(255, 226, 138, 0.75)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(255, 226, 138, 0.72)';
   ctx.stroke();
 
-  // Concentric Live Photo icon rings
   const cx = 44;
   const cy = 38;
   ctx.beginPath();
@@ -80,16 +201,33 @@ function createLiveBadgeTexture() {
   ctx.fillStyle = '#ffe28a';
   ctx.fill();
 
-  // Label text
   ctx.fillStyle = '#fff6dc';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = '700 28px ui-sans-serif, -apple-system, "PingFang SC", sans-serif';
+  ctx.font = '700 27px ui-sans-serif, -apple-system, "PingFang SC", sans-serif';
   ctx.fillText('实况 LIVE', 72, 39);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/**
+ * Equal-visual-area sizing so Portrait (3:4, 9:16), Square (1:1), and Landscape (4:3, 16:9)
+ * all share balanced visual weight on the tree with identical slender wood borders!
+ */
+function computeBalancedPhotoSize(texture) {
+  const targetArea = 1.28;
+  let aspect = 1.0;
+  const img = texture?.image;
+  const rawW = img?.videoWidth || img?.naturalWidth || img?.width || 0;
+  const rawH = img?.videoHeight || img?.naturalHeight || img?.height || 0;
+  if (rawW > 0 && rawH > 0) {
+    aspect = THREE.MathUtils.clamp(rawW / rawH, 0.44, 2.28);
+  }
+  const width = Math.sqrt(targetArea * aspect);
+  const height = Math.sqrt(targetArea / aspect);
+  return { width, height, aspect };
 }
 
 export class PhotoGallery {
@@ -102,20 +240,10 @@ export class PhotoGallery {
     this.onCountChange = null;
     this.currentThemeId = CONFIG.defaults.theme;
 
-    this.frameGeo = new THREE.BoxGeometry(1.42, 1.42, 0.06);
-    this.frameMat = new THREE.MeshStandardMaterial({
-      color: THEMES.aurora.gold,
-      metalness: 0.84,
-      roughness: 0.34,
-      envMapIntensity: PARTICLE_STAGE_PROFILE.materials.frameEnv,
-    });
-    this.backingMat = new THREE.MeshStandardMaterial({
-      color: 0x111318,
-      roughness: 0.85,
-      metalness: 0.15,
-    });
+    this.unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.woodMats = createWalnutWoodMaterials();
 
-    this.liveBadgeGeo = new THREE.PlaneGeometry(0.36, 0.114);
+    this.liveBadgeGeo = new THREE.PlaneGeometry(0.32, 0.102);
     this.liveBadgeMat = new THREE.MeshBasicMaterial({
       map: createLiveBadgeTexture(),
       transparent: true,
@@ -125,7 +253,6 @@ export class PhotoGallery {
     this.textureLoader = new THREE.TextureLoader();
     this.textureLoader.setCrossOrigin('anonymous');
 
-    // Resume any paused Live Photo videos when browser tab becomes active again
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         for (const item of this.items) {
@@ -137,12 +264,9 @@ export class PhotoGallery {
 
   applyTheme(themeId) {
     this.currentThemeId = THEMES[themeId] ? themeId : 'aurora';
-    this.#syncFrameColor();
-  }
-
-  #syncFrameColor() {
     const theme = THEMES[this.currentThemeId] ?? THEMES.aurora;
-    this.frameMat.color.setHex(0xd8e8f8).lerp(new THREE.Color(theme.gold), 0.45);
+    // Subtly harmonize the inner antique-brass fillet with the active theme's gold tone
+    this.woodMats.brassTrimMat.color.setHex(0xcfa358).lerp(new THREE.Color(theme.gold), 0.25);
   }
 
   #disposeItemMedia(item) {
@@ -174,8 +298,9 @@ export class PhotoGallery {
   preloadDefaults() {
     CONFIG.preloadImages.forEach((entry, idx) => {
       const url = typeof entry === 'string' ? entry : entry.url;
-      const caption = typeof entry === 'string' ? '' : entry.caption;
-      this.#loadUrlWithFallback({ url, caption }, idx);
+      const caption = typeof entry === 'string' ? '' : entry.caption || '';
+      const videoUrl = typeof entry === 'object' && entry.videoUrl ? entry.videoUrl : '';
+      this.#loadUrlWithFallback({ url, caption, videoUrl }, idx);
     });
   }
 
@@ -285,56 +410,112 @@ export class PhotoGallery {
     return { total: parsedItems.length, liveCount };
   }
 
+  /**
+   * Builds a true 4-bar slender walnut wood frame around (width × height)
+   * so portrait & landscape photos always have uniform, realistic wood moldings.
+   */
+  #buildWoodFrameMeshes(holder, width, height) {
+    const b = FRAME_BORDER;
+    const d = FRAME_DEPTH;
+    const outerW = width + b * 2;
+    const outerH = height + b * 2;
+    const zFrameCenter = 0.008;
+
+    // Top & Bottom Horizontal-Grain Walnut Rails
+    const topRail = new THREE.Mesh(this.unitBoxGeo, this.woodMats.railMat);
+    topRail.scale.set(outerW, b, d);
+    topRail.position.set(0, height * 0.5 + b * 0.5, zFrameCenter);
+
+    const botRail = new THREE.Mesh(this.unitBoxGeo, this.woodMats.railMat);
+    botRail.scale.set(outerW, b, d);
+    botRail.position.set(0, -height * 0.5 - b * 0.5, zFrameCenter);
+
+    // Left & Right Vertical-Grain Walnut Stiles
+    const leftStile = new THREE.Mesh(this.unitBoxGeo, this.woodMats.stileMat);
+    leftStile.scale.set(b, height, d);
+    leftStile.position.set(-width * 0.5 - b * 0.5, 0, zFrameCenter);
+
+    const rightStile = new THREE.Mesh(this.unitBoxGeo, this.woodMats.stileMat);
+    rightStile.scale.set(b, height, d);
+    rightStile.position.set(width * 0.5 + b * 0.5, 0, zFrameCenter);
+
+    // Delicate 1mm Antique-Brass Inner Fillet Liner inside the wood rabbet
+    const t = INNER_TRIM;
+    const zTrim = 0.022;
+    const trimTop = new THREE.Mesh(this.unitBoxGeo, this.woodMats.brassTrimMat);
+    trimTop.scale.set(width + t * 2, t, 0.012);
+    trimTop.position.set(0, height * 0.5 + t * 0.5, zTrim);
+
+    const trimBot = new THREE.Mesh(this.unitBoxGeo, this.woodMats.brassTrimMat);
+    trimBot.scale.set(width + t * 2, t, 0.012);
+    trimBot.position.set(0, -height * 0.5 - t * 0.5, zTrim);
+
+    const trimLeft = new THREE.Mesh(this.unitBoxGeo, this.woodMats.brassTrimMat);
+    trimLeft.scale.set(t, height, 0.012);
+    trimLeft.position.set(-width * 0.5 - t * 0.5, 0, zTrim);
+
+    const trimRight = new THREE.Mesh(this.unitBoxGeo, this.woodMats.brassTrimMat);
+    trimRight.scale.set(t, height, 0.012);
+    trimRight.position.set(width * 0.5 + t * 0.5, 0, zTrim);
+
+    // Solid Dark-Walnut Wood Backboard (no grey/white slab when seen from behind!)
+    const backBoard = new THREE.Mesh(this.unitBoxGeo, this.woodMats.backMat);
+    backBoard.scale.set(outerW - 0.008, outerH - 0.008, 0.016);
+    backBoard.position.set(0, 0, -0.011);
+
+    holder.add(
+      topRail,
+      botRail,
+      leftStile,
+      rightStile,
+      trimTop,
+      trimBot,
+      trimLeft,
+      trimRight,
+      backBoard
+    );
+
+    return { outerW, outerH };
+  }
+
   addPhotoTexture(texture, caption = '', { isLive = false } = {}) {
-    let width = 1.24;
-    let height = 1.24;
-    if (texture.image && texture.image.width && texture.image.height) {
-      const aspect = texture.image.width / texture.image.height;
-      if (aspect > 1) height = width / aspect;
-      else width = height * aspect;
-    }
-
-    const chinExtra = caption ? 0.22 : 0;
+    const { width, height } = computeBalancedPhotoSize(texture);
     const holder = new THREE.Group();
-    const frame = new THREE.Mesh(this.frameGeo, this.frameMat);
-    frame.scale.set(width / 1.24, (height + chinExtra) / 1.24, 1);
-    frame.position.y = -chinExtra * 0.5;
 
-    const photoGeo = new THREE.PlaneGeometry(width, height);
+    const { outerW, outerH } = this.#buildWoodFrameMeshes(holder, width, height);
+
+    // Photo recessed slightly inside the walnut molding lip (z = 0.019 vs wood face z = 0.035)
+    const photoGeo = new THREE.PlaneGeometry(width + 0.004, height + 0.004);
     const photoMat = new THREE.MeshBasicMaterial({
       map: texture,
       side: THREE.FrontSide,
-      color: 0xb2b2b2,
+      color: 0xb8b8b8,
     });
     const photoFront = new THREE.Mesh(photoGeo, photoMat);
-    photoFront.position.z = 0.036;
+    photoFront.position.z = 0.019;
+    holder.add(photoFront);
 
-    const backGeo = new THREE.PlaneGeometry(width, height + chinExtra);
-    const photoBack = new THREE.Mesh(backGeo, this.backingMat);
-    photoBack.position.set(0, -chinExtra * 0.5, -0.036);
-    photoBack.rotation.y = Math.PI;
-
-    holder.add(frame, photoFront, photoBack);
-
-    // Mount frosted-gold `◉ 实况 LIVE` badge on top-left corner of Live Photos
     if (isLive) {
       const badge = new THREE.Mesh(this.liveBadgeGeo, this.liveBadgeMat);
-      badge.position.set(-width * 0.5 + 0.22, height * 0.5 - 0.095, 0.039);
+      badge.position.set(-width * 0.5 + 0.19, height * 0.5 - 0.08, 0.025);
       holder.add(badge);
     }
 
     if (caption) {
-      const plateGeo = new THREE.PlaneGeometry(width * 0.94, 0.18);
+      const plaqueW = Math.min(width * 0.82, 0.86);
+      const plaqueH = plaqueW * (68 / 440);
+      const plateGeo = new THREE.PlaneGeometry(plaqueW, plaqueH);
       const plateMat = new THREE.MeshBasicMaterial({
-        map: createCaptionPlateTexture(caption),
-        color: 0xc2c2c2,
+        map: createCaptionPlaqueTexture(caption),
+        transparent: true,
+        color: 0xd0d0d0,
       });
       const plate = new THREE.Mesh(plateGeo, plateMat);
-      plate.position.set(0, -height * 0.5 - 0.11, 0.037);
+      plate.position.set(0, -height * 0.5 - FRAME_BORDER * 0.45, 0.038);
       holder.add(plate);
     }
 
-    const baseScale = 0.85;
+    const baseScale = 0.86;
     holder.scale.setScalar(baseScale);
 
     const item = {
@@ -342,6 +523,8 @@ export class PhotoGallery {
       photoMat,
       caption,
       isLive,
+      outerW,
+      outerH,
       livePulse: 0,
       videoEl: null,
       videoTexture: null,
@@ -371,7 +554,7 @@ export class PhotoGallery {
     const count = this.items.length;
     if (count === 0) return;
 
-    const treeH = CONFIG.tree.height * 0.86;
+    const treeH = CONFIG.tree.height * 0.84;
     const bottomY = -treeH * 0.5;
     const stepY = treeH / count;
     const loops = 3;
@@ -382,7 +565,7 @@ export class PhotoGallery {
       const y = bottomY + stepY * i + stepY * 0.5;
       const normalizedH = (y + CONFIG.tree.height * 0.5) / CONFIG.tree.height;
       const rCone = Math.max(1.1, CONFIG.tree.radius * (1.0 - normalizedH));
-      const rTree = rCone + 2.9;
+      const rTree = rCone + 2.7;
       const angle = normalizedH * Math.PI * 2 * loops + Math.PI / 4;
       item.posTree.set(Math.cos(angle) * rTree, y, Math.sin(angle) * rTree);
 
@@ -393,6 +576,24 @@ export class PhotoGallery {
         -4.5 + Math.sin(ringAngle * 2) * 1.8
       );
     });
+  }
+
+  /**
+   * Computes a viewport-safe Focus scale so both tall portrait (9:16, 3:4) and
+   * wide landscape (16:9, 4:3) wooden frames fit comfortably on mobile & desktop screens.
+   */
+  #computeFocusScale(item, camera, focusDist) {
+    const halfFovRad = THREE.MathUtils.degToRad((camera.fov || 42) * 0.5);
+    const visH = 2 * focusDist * Math.tan(halfFovRad);
+    const visW = visH * (camera.aspect || 1);
+
+    const maxAllowedW = visW * 0.78;
+    const maxAllowedH = visH * 0.56;
+    return THREE.MathUtils.clamp(
+      Math.min(maxAllowedW / Math.max(0.4, item.outerW), maxAllowedH / Math.max(0.4, item.outerH)),
+      1.8,
+      4.55
+    );
   }
 
   getCount() {
@@ -407,9 +608,6 @@ export class PhotoGallery {
     return Boolean(this.items[index]?.isLive);
   }
 
-  /**
-   * Triggers a gentle Apple Live-Photo replay & optical micro-bounce when focused
-   */
   notifyFocus(index) {
     const item = this.items[index];
     if (!item) return;
@@ -446,11 +644,11 @@ export class PhotoGallery {
     const focusMoveAlpha = dampAlpha(6.2, dt);
     const scaleAlpha = dampAlpha(6.5, dt);
 
+    const focusDist = Math.min(16, Math.max(11.5, camera.position.z * 0.3));
     if (mode === 'FOCUS' && focusIdx >= 0 && focusIdx < this.items.length) {
       this.parentGroup.updateMatrixWorld();
       _invMainMatrix.copy(this.parentGroup.matrixWorld).invert();
-      const focusDist = Math.min(16, Math.max(11.5, camera.position.z * 0.3));
-      _worldTarget.set(0, 1.8, camera.position.z - focusDist).applyMatrix4(_invMainMatrix);
+      _worldTarget.set(0, 1.35, camera.position.z - focusDist).applyMatrix4(_invMainMatrix);
     }
 
     for (let i = 0; i < this.items.length; i++) {
@@ -482,10 +680,15 @@ export class PhotoGallery {
       }
 
       let targetS = item.baseScale;
-      if (isFocused) targetS = 4.15 * (1 + item.livePulse * 0.055);
-      else if (mode === 'SCATTER') targetS = item.baseScale * 2.1;
-      else if (isTextMode) targetS = item.baseScale * 1.15;
-      else if (mode === 'FOCUS') targetS = item.baseScale * 0.72;
+      if (isFocused) {
+        targetS = this.#computeFocusScale(item, camera, focusDist) * (1 + item.livePulse * 0.05);
+      } else if (mode === 'SCATTER') {
+        targetS = item.baseScale * 1.95;
+      } else if (isTextMode) {
+        targetS = item.baseScale * 1.12;
+      } else if (mode === 'FOCUS') {
+        targetS = item.baseScale * 0.72;
+      }
 
       const nextS = damp(item.mesh.scale.x, targetS, 6.5, dt);
       _scaleVec.set(nextS, nextS, nextS);

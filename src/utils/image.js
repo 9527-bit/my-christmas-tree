@@ -267,10 +267,14 @@ export async function compressImageFile(file, options = {}) {
   let bitmap = null;
   try {
     if ('createImageBitmap' in window) {
-      bitmap = await createImageBitmap(file);
+      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     }
   } catch {
-    bitmap = null;
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch {
+      bitmap = null;
+    }
   }
 
   let source = bitmap;
