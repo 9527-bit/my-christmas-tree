@@ -239,11 +239,17 @@ export class ConsoleUI {
       const res = await this.actions.addPhotoFiles(files);
       const total = typeof res === 'number' ? res : res?.total || 0;
       const liveCount = typeof res === 'object' ? res?.liveCount || 0 : 0;
+      const unsupportedHeic = typeof res === 'object' ? res?.unsupportedHeicCount || 0 : 0;
       if (total > 0) {
         this.showToast(
           liveCount > 0
             ? `已导入 ${total} 张相框（含 ${liveCount} 张 ◉ 实况动态照片）`
             : `已导入 ${total} 张优化照片`
+        );
+      } else if (unsupportedHeic > 0) {
+        this.showToast(
+          '当前浏览器无法解码单独的 HEIC 原图，请同时选中同名 .MOV 实况视频，或在相册点「存储为视频」后上传',
+          4600
         );
       }
       e.target.value = '';
@@ -321,8 +327,8 @@ export class ConsoleUI {
       if (this.el.giftPhotosHint) {
         this.el.giftPhotosHint.textContent =
           n > 0
-            ? `已选 ${n} 组相框${hasVid ? '（含实况动态）' : '（自动检测实况并压缩）'}`
-            : '最多 6 张 · 支持实况/短视频';
+            ? `已选 ${n} 组相框${hasVid ? '（含 ◉ 实况动态）' : '（安卓实况自动识别）'}`
+            : '最多 6 张 · 安卓实况直传 / iPhone 实况点「存储为视频」上传';
       }
     });
 

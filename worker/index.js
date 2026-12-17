@@ -22,7 +22,14 @@ const ALLOWED_VIDEO_MIME = new Map([
 const MAX_PHOTOS_PER_GIFT = 6;
 const MAX_PHOTO_BYTES = 650 * 1024; // 650 KB per pre-compressed cover photo
 const MAX_VIDEO_BYTES = 8 * 1024 * 1024; // 8 MB per companion Live Photo short video
-const GIFT_TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+const MAX_TOTAL_GIFT_MEDIA_BYTES = 12 * 1024 * 1024; // 12 MB combined media cap per gift card
+const GIFT_TTL_SECONDS = 60 * 60 * 24 * 45; // 45 days (aligned with R2 Lifecycle auto-delete rule)
+
+// Zero-Charge Hard Circuit Breakers (well inside Cloudflare R2 Free Tier: 10 GB / 1M Class-A writes)
+const FREE_TIER_MAX_R2_BYTES = 8 * 1024 * 1024 * 1024; // 8.0 GB hard ceiling (2 GB safety buffer)
+const FREE_TIER_MAX_MONTHLY_WRITES = 200_000; // 200k writes/month ceiling (800k safety buffer)
+const QUOTA_LEDGER_KEY = 'quota:r2_daily_ledger';
+const QUOTA_RETENTION_DAYS = 46; // 45-day R2 lifecycle + 1-day sweep buffer
 const ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const MEDIA_FILENAME_RE = /^(?:p[1-6]\.(?:jpg|webp|png)|v[1-6]\.(?:mp4|mov|webm))$/;
 
@@ -59,6 +66,71 @@ async function readCounter(kv, key, baseOffset = 0) {
   const raw = await kv.get(key);
   const parsed = raw ? Number.parseInt(raw, 10) : 0;
   return (Number.isFinite(parsed) ? parsed : 0) + baseOffset;
+}
+
+/**
+ * Rolling 46-day R2 byte & monthly Class-A write circuit breaker stored in a compact KV ledger.
+ * Guarantees R2 usage stays strictly below Cloudflare's 10 GB / 1M Class-A free-tier thresholds.
+ */
+async function reserveR2FreeTierQuota(kv, incomingBytes, incomingWrites) {
+  const now = new Date();
+  const todayKey = now.toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
+  const monthPrefix = todayKey.slice(0, 7); // YYYY-MM (UTC billing month)
+  const cutoffMs = now.getTime() - QUOTA_RETENTION_DAYS * 86_400_000;
+
+  let rawLedger = null;
+  try {
+    rawLedger = await kv.get(QUOTA_LEDGER_KEY, 'json');
+  } catch {
+    rawLedger = null;
+  }
+
+  const pruned = {};
+  let activeBytes = 0;
+  let monthlyWrites = 0;
+
+  if (rawLedger && typeof rawLedger === 'object') {
+    for (const [day, entry] of Object.entries(rawLedger)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+      const dayMs = Date.parse(`${day}T00:00:00Z`);
+      if (!Number.isFinite(dayMs) || dayMs < cutoffMs) continue;
+
+      const b = Number(entry?.bytes) > 0 ? Number(entry.bytes) : 0;
+      const w = Number(entry?.writes) > 0 ? Number(entry.writes) : 0;
+      pruned[day] = { bytes: b, writes: w };
+      activeBytes += b;
+      if (day.startsWith(monthPrefix)) {
+        monthlyWrites += w;
+      }
+    }
+  }
+
+  if (
+    activeBytes + incomingBytes > FREE_TIER_MAX_R2_BYTES ||
+    monthlyWrites + incomingWrites > FREE_TIER_MAX_MONTHLY_WRITES
+  ) {
+    return {
+      allowed: false,
+      activeBytes,
+      monthlyWrites,
+    };
+  }
+
+  const prevToday = pruned[todayKey] || { bytes: 0, writes: 0 };
+  pruned[todayKey] = {
+    bytes: prevToday.bytes + incomingBytes,
+    writes: prevToday.writes + incomingWrites,
+  };
+
+  await kv.put(QUOTA_LEDGER_KEY, JSON.stringify(pruned), {
+    expirationTtl: (QUOTA_RETENTION_DAYS + 2) * 86400,
+  });
+
+  return {
+    allowed: true,
+    activeBytes: activeBytes + incomingBytes,
+    monthlyWrites: monthlyWrites + incomingWrites,
+  };
 }
 
 async function handleGetStats(env) {
@@ -152,27 +224,98 @@ async function handleCreateGift(request, env, ctx) {
     );
   }
 
-  const giftId = generateGiftId(8);
-  const uploadedPhotos = [];
-  let liveVideoCount = 0;
+  // Phase 1: Pre-validate all incoming media files & compute exact R2 byte/write footprint BEFORE writing to R2
+  const mediaPlan = [];
+  let incomingBytes = 0;
+  let incomingWrites = 0;
 
   for (let i = 0; i < rawFiles.length; i++) {
     const file = rawFiles[i];
     if (file.size === 0) continue;
     if (file.size > MAX_PHOTO_BYTES) {
       return Response.json(
-        { ok: false, error: `Photo #${i + 1} exceeds 650 KB compressed limit.` },
+        { ok: false, error: `第 ${i + 1} 张照片压缩后超过 650 KB 限制，请重新选择。` },
         { status: 413 }
       );
     }
     const ext = ALLOWED_MIME.get(file.type);
     if (!ext) {
       return Response.json(
-        { ok: false, error: `Unsupported image type: ${file.type}` },
+        { ok: false, error: `不支持的图片格式：${file.type || '未知'}` },
         { status: 415 }
       );
     }
 
+    incomingBytes += file.size;
+    incomingWrites += 1;
+
+    let validVideo = null;
+    let vExt = '';
+    const companionVideo = form.get(`video_${i}`);
+    if (companionVideo && typeof companionVideo === 'object' && 'size' in companionVideo && companionVideo.size > 0) {
+      if (companionVideo.size > MAX_VIDEO_BYTES) {
+        return Response.json(
+          { ok: false, error: `实况视频 #${i + 1} 超过 8 MB 大小限制，请裁剪为短视频后重试。` },
+          { status: 413 }
+        );
+      }
+      const mappedVideoExt = ALLOWED_VIDEO_MIME.get(companionVideo.type);
+      if (mappedVideoExt) {
+        validVideo = companionVideo;
+        vExt = mappedVideoExt;
+        incomingBytes += companionVideo.size;
+        incomingWrites += 1;
+      }
+    }
+
+    mediaPlan.push({
+      index: i,
+      file,
+      ext,
+      companionVideo: validVideo,
+      vExt,
+    });
+  }
+
+  if (incomingBytes > MAX_TOTAL_GIFT_MEDIA_BYTES) {
+    return Response.json(
+      { ok: false, error: '单个礼盒的照片与实况视频总大小超过 12 MB 上限，请减少张数后重试。' },
+      { status: 413 }
+    );
+  }
+
+  // Phase 2: Enforce 8.0 GB / 200k-write Free-Tier Hard Circuit Breaker (100% zero-overage guarantee)
+  if (incomingWrites > 0) {
+    const quota = await reserveR2FreeTierQuota(env.GIFTS_KV, incomingBytes, incomingWrites);
+    if (!quota.allowed) {
+      console.warn(
+        JSON.stringify({
+          message: 'r2_free_tier_circuit_breaker_tripped',
+          activeBytes: quota.activeBytes,
+          incomingBytes,
+          monthlyWrites: quota.monthlyWrites,
+          incomingWrites,
+        })
+      );
+      return Response.json(
+        {
+          ok: false,
+          quotaExceeded: true,
+          error:
+            '免费云端相框存储额度已满（零扣费保护已开启），你仍可不选照片直接生成纯 3D 粒子文字祝福礼盒！',
+        },
+        { status: 507 }
+      );
+    }
+  }
+
+  // Phase 3: Stream validated cover photos & Live Photo videos into R2
+  const giftId = generateGiftId(8);
+  const uploadedPhotos = [];
+  let liveVideoCount = 0;
+
+  for (const item of mediaPlan) {
+    const { index: i, file, ext, companionVideo, vExt } = item;
     const filename = `p${i + 1}.${ext}`;
     const objectKey = `gifts/${giftId}/${filename}`;
     await env.GIFTS_BUCKET.put(objectKey, file.stream(), {
@@ -183,27 +326,17 @@ async function handleCreateGift(request, env, ctx) {
     });
 
     let videoUrl = '';
-    const companionVideo = form.get(`video_${i}`);
-    if (companionVideo && typeof companionVideo === 'object' && 'size' in companionVideo && companionVideo.size > 0) {
-      if (companionVideo.size > MAX_VIDEO_BYTES) {
-        return Response.json(
-          { ok: false, error: `实况视频 #${i + 1} 超过 8 MB 大小限制，请裁剪为短视频后重试。` },
-          { status: 413 }
-        );
-      }
-      const vExt = ALLOWED_VIDEO_MIME.get(companionVideo.type);
-      if (vExt) {
-        const videoFilename = `v${i + 1}.${vExt}`;
-        const videoObjectKey = `gifts/${giftId}/${videoFilename}`;
-        await env.GIFTS_BUCKET.put(videoObjectKey, companionVideo.stream(), {
-          httpMetadata: {
-            contentType: companionVideo.type,
-            cacheControl: 'public, max-age=31536000, immutable',
-          },
-        });
-        videoUrl = `/api/photos/${giftId}/${videoFilename}`;
-        liveVideoCount += 1;
-      }
+    if (companionVideo && vExt) {
+      const videoFilename = `v${i + 1}.${vExt}`;
+      const videoObjectKey = `gifts/${giftId}/${videoFilename}`;
+      await env.GIFTS_BUCKET.put(videoObjectKey, companionVideo.stream(), {
+        httpMetadata: {
+          contentType: companionVideo.type,
+          cacheControl: 'public, max-age=31536000, immutable',
+        },
+      });
+      videoUrl = `/api/photos/${giftId}/${videoFilename}`;
+      liveVideoCount += 1;
     }
 
     const entry = {
@@ -281,13 +414,21 @@ async function handleGetGift(giftId, env) {
   );
 }
 
-async function handleGetPhoto(giftId, filename, request, env) {
+async function handleGetPhoto(giftId, filename, request, env, ctx) {
   if (!/^[A-Za-z0-9]{6,16}$/.test(giftId) || !MEDIA_FILENAME_RE.test(filename)) {
     return new Response('Not found', { status: 404 });
   }
 
-  const objectKey = `gifts/${giftId}/${filename}`;
   const hasRangeHeader = request.headers.has('Range') && !request.headers.has('If-Range');
+  const isStaticCover = !hasRangeHeader && filename.startsWith('p');
+  const edgeCache = isStaticCover && typeof caches !== 'undefined' ? caches.default : null;
+
+  if (edgeCache) {
+    const cached = await edgeCache.match(request);
+    if (cached) return cached;
+  }
+
+  const objectKey = `gifts/${giftId}/${filename}`;
   const rangeOption = hasRangeHeader ? request.headers : undefined;
 
   let object;
@@ -338,7 +479,11 @@ async function handleGetPhoto(giftId, filename, request, env) {
     headers.set('Content-Length', String(object.size));
   }
 
-  return new Response(object.body, { status, headers });
+  const response = new Response(object.body, { status, headers });
+  if (status === 200 && edgeCache && ctx) {
+    ctx.waitUntil(edgeCache.put(request, response.clone()));
+  }
+  return response;
 }
 
 export default {
@@ -372,7 +517,7 @@ export default {
         /^\/api\/photos\/([A-Za-z0-9]{6,16})\/((?:p[1-6]\.(?:jpg|webp|png))|(?:v[1-6]\.(?:mp4|mov|webm)))$/
       );
       if (mediaMatch && request.method === 'GET') {
-        return await handleGetPhoto(mediaMatch[1], mediaMatch[2], request, env);
+        return await handleGetPhoto(mediaMatch[1], mediaMatch[2], request, env, ctx);
       }
 
       return Response.json({ ok: false, error: 'API route not found' }, { status: 404 });

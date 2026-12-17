@@ -392,7 +392,8 @@ export class PhotoGallery {
 
   async addPhotoFiles(fileList) {
     const parsedItems = await parseMediaInputs(fileList, { maxItems: 30, maxDim: 1024, quality: 0.86 });
-    if (!parsedItems.length) return { total: 0, liveCount: 0 };
+    const unsupportedHeicCount = parsedItems.unsupportedHeicCount || 0;
+    if (!parsedItems.length) return { total: 0, liveCount: 0, unsupportedHeicCount };
 
     let liveCount = 0;
     for (const entry of parsedItems) {
@@ -407,7 +408,7 @@ export class PhotoGallery {
       }
     }
 
-    return { total: parsedItems.length, liveCount };
+    return { total: parsedItems.length, liveCount, unsupportedHeicCount };
   }
 
   /**

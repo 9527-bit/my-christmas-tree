@@ -36,6 +36,12 @@ function isImageCandidate(file) {
   return /\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(file.name || '');
 }
 
+function isHeicCandidate(file) {
+  if (!file) return false;
+  if (/image\/hei[cf]/i.test(file.type || '')) return true;
+  return /\.(heic|heif)$/i.test(file.name || '');
+}
+
 function isVideoCandidate(file) {
   if (!file) return false;
   if (file.type?.startsWith('video/')) return true;
@@ -197,6 +203,8 @@ export async function parseMediaInputs(fileList, { maxItems = 24, maxDim = 1024,
   }
 
   const results = [];
+  let unsupportedHeicCount = 0;
+
   for (const { key, cleanName } of orderedStems) {
     if (results.length >= maxItems) break;
 
@@ -205,9 +213,14 @@ export async function parseMediaInputs(fileList, { maxItems = 24, maxDim = 1024,
 
     try {
       if (imgFile && vidFile) {
-        // 1) Paired Apple / Mac Live Photo (e.g. IMG_001.JPG + IMG_001.MOV)
-        const cover = await compressImageFile(imgFile, { maxDim, quality });
-        const usableVid = vidFile.size <= MAX_LIVE_VIDEO_BYTES ? vidFile : vidFile;
+        // 1) Paired Apple / Mac Live Photo (e.g. IMG_001.HEIC/.JPG + IMG_001.MOV)
+        // If a non-Safari browser (Chrome/Edge) cannot decode .HEIC directly, fall back to extracting cover from .MOV!
+        let cover = null;
+        try {
+          cover = await compressImageFile(imgFile, { maxDim, quality });
+        } catch {
+          cover = await extractVideoCoverFrame(vidFile, { maxDim, quality });
+        }
         results.push({
           caption: cleanName,
           coverBlob: cover.blob,
@@ -215,7 +228,7 @@ export async function parseMediaInputs(fileList, { maxItems = 24, maxDim = 1024,
           width: cover.width,
           height: cover.height,
           isLive: true,
-          videoBlob: usableVid,
+          videoBlob: vidFile,
           videoMime: inferVideoMime(vidFile),
           cloudVideoEligible: vidFile.size <= MAX_LIVE_VIDEO_BYTES,
         });
@@ -252,10 +265,13 @@ export async function parseMediaInputs(fileList, { maxItems = 24, maxDim = 1024,
         });
       }
     } catch {
-      // Gracefully skip unreadable/corrupt media files
+      if (imgFile && !vidFile && isHeicCandidate(imgFile)) {
+        unsupportedHeicCount += 1;
+      }
     }
   }
 
+  results.unsupportedHeicCount = unsupportedHeicCount;
   return results;
 }
 

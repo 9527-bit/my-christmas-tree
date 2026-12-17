@@ -107,11 +107,20 @@ export class GiftService {
     particleRainbow = false,
     files = [],
   }) {
+    const rawFileCount = Array.from(files || []).length;
     const parsedItems = await parseMediaInputs(files, {
       maxItems: 6,
       maxDim: 1024,
       quality: 0.82,
     });
+
+    if (rawFileCount > 0 && parsedItems.length === 0 && (parsedItems.unsupportedHeicCount || 0) > 0) {
+      return {
+        ok: false,
+        error:
+          '当前浏览器不支持单独解码苹果 HEIC 原图，请同时选中同名 .MOV 实况视频，或在 iPhone 相册点「存储为视频」后上传。',
+      };
+    }
 
     const form = new FormData();
     form.append('recipient', recipient);
