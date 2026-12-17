@@ -1,8 +1,8 @@
-# 🎄 Grand Luxury Tree 4.1 — Pure Luminous Particle Edition
+# 🎄 Grand Luxury Tree 5.0 — GPGPU Force-Field & 7-Tier Comet Edition
 
 Live at **[https://christmas-tree.19980715.xyz](https://christmas-tree.19980715.xyz)**
 
-A zero-build, full-stack Cloudflare Workers + WebGL 3D interactive Christmas gift experience dedicated 100% to **high-visibility GPU particle artistry (14,420 luminous particles)**, **live dual-color & rainbow aurora shaders**, **Hi-Fi dual-engine audio (Remastered BGM + 48kHz Lossless Crystal Celesta)**, **Cloudflare R2 + KV shareable photo gift links**, and **same-origin MediaPipe AI hand gestures**.
+A zero-build, full-stack Cloudflare Workers + WebGL2 GPGPU interactive Christmas gift experience combining **30,160 FBO fluid-spring particles**, **7-tier flared pine canopy silhouette**, **anisotropic comet-tail spiral ribbons**, **tilted 3-arm logarithmic spiral galaxy morphing**, **3D Live Photos (`◉ 实况 LIVE`)**, **Hi-Fi dual-engine audio**, and **same-origin MediaPipe AI hand gestures**.
 
 ---
 

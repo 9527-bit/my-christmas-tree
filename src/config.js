@@ -8,11 +8,11 @@
  */
 
 export const PARTICLE_COLOR_PRESETS = [
+  { id: 'nordic-emerald-gold', label: '松翠流金', colorA: '#ffd97d', colorB: '#12b886', rainbow: false },
   { id: 'cyber-aurora', label: '极光青紫', colorA: '#38f9d7', colorB: '#9d4edd', rainbow: false },
-  { id: 'champagne-gold', label: '流金琥珀', colorA: '#fff0a8', colorB: '#ff7b00', rainbow: false },
-  { id: 'sakura-ice', label: '樱粉星蓝', colorA: '#ff75b5', colorB: '#60a5fa', rainbow: false },
-  { id: 'emerald-firefly', label: '翡翠萤火', colorA: '#7bf1a8', colorB: '#06b6d4', rainbow: false },
-  { id: 'crimson-sunset', label: '绯红流霞', colorA: '#ffd166', colorB: '#ef233c', rainbow: false },
+  { id: 'champagne-gold', label: '琥珀暖金', colorA: '#fff3b0', colorB: '#e85d04', rainbow: false },
+  { id: 'sakura-ice', label: '樱粉星蓝', colorA: '#ff75b5', colorB: '#3b82f6', rainbow: false },
+  { id: 'crimson-velvet', label: '绯红鎏金', colorA: '#ffe599', colorB: '#e11d48', rainbow: false },
   { id: 'prism-rainbow', label: '幻彩极光流', colorA: '#64dfdf', colorB: '#ff6bcb', rainbow: true },
 ];
 
@@ -93,23 +93,23 @@ export const THEMES = {
 
 export const PARTICLE_STAGE_PROFILE = {
   lighting: {
-    exposure: 1.0,
+    exposure: 0.96,
     ambient: 0.24,
     hemi: 0.32,
     fill: 0.24,
-    innerIntensity: 2.35,
+    innerIntensity: 2.1,
     innerDistance: 25,
-    spotPrimaryIntensity: 360,
+    spotPrimaryIntensity: 340,
     spotPrimaryPos: [24, 38, 32],
     spotPrimaryAngle: 0.56,
     spotPrimaryPenumbra: 0.7,
-    spotSecondaryIntensity: 200,
+    spotSecondaryIntensity: 190,
     spotSecondaryPos: [-26, 22, -26],
-    bloomStrength: 0.36,
-    bloomThreshold: 0.84,
-    bloomRadius: 0.4,
-    audioBloomGain: 0.28,
-    audioInnerGain: 1.5,
+    bloomStrength: 0.23,
+    bloomThreshold: 0.91,
+    bloomRadius: 0.36,
+    audioBloomGain: 0.2,
+    audioInnerGain: 1.4,
     vignette: 0.36,
   },
   materials: {
@@ -134,9 +134,9 @@ export const CONFIG = {
     yOffset: -2.1,
   },
   counts: {
-    nebulaCore: 10000, // Primary braided helix + 16-tier light-wave bough + firefly core
-    heroSparks: 420,   // Large 4-ray diamond starlight beacons (highly visible in Tree & Scatter Galaxy)
-    dust: 2600,        // Surrounding luminous bokeh stardust aura
+    nebulaCore: 26000, // 7-tier sculpted canopy + tier rim halos + 5 spiral comet streams + 96 jewel orb clusters + 5-point star
+    heroSparks: 360,   // High-luminance multi-ray star flares accenting tier tips & spiral galaxy arms
+    dust: 2400,        // Ambient deep-space micro-stardust
     snow: 1400,        // Gentle winter snowfall
   },
   camera: {
@@ -149,14 +149,14 @@ export const CONFIG = {
   defaults: {
     theme: 'aurora',
     particleScale: 1.0,
-    bloomStrength: 0.36,
-    autoSpinSpeed: 0.24,
-    snowDensity: 0.62,
+    bloomStrength: 0.23,
+    autoSpinSpeed: 0.22,
+    snowDensity: 0.6,
     ribbonGlow: 1.0,
     audioReactivity: 0.85,
     customText: '2026',
-    particleColorA: '#38f9d7',
-    particleColorB: '#9d4edd',
+    particleColorA: '#ffd97d',
+    particleColorB: '#12b886',
     particleRainbow: false,
   },
   audio: {

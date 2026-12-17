@@ -21,7 +21,7 @@ initModernWebPolyfills();
 const state = createInitialState();
 const container = document.getElementById('canvas-container');
 const sceneManager = new SceneManager(container);
-const shaderEffects = new ShaderEffects(sceneManager.scene, sceneManager.mainGroup);
+const shaderEffects = new ShaderEffects(sceneManager.renderer, sceneManager.scene, sceneManager.mainGroup);
 const photoGallery = new PhotoGallery(sceneManager.mainGroup);
 const audioSystem = new AudioSystem();
 const giftService = new GiftService();
@@ -351,6 +351,7 @@ gestureSystem = new GestureSystem({
 new InteractionController({
   canvasContainer: container,
   sceneManager,
+  shaderEffects,
   photoGallery,
   state,
   actions,
@@ -429,6 +430,8 @@ motionMedia?.addEventListener?.('change', (e) => {
 // Main render loop
 const clock = new THREE.Clock();
 let elapsedTime = 0;
+const _handRayOrigin = new THREE.Vector3();
+const _handRayDir = new THREE.Vector3(0, 0, -1);
 
 function animate() {
   requestAnimationFrame(animate);
@@ -439,6 +442,12 @@ function animate() {
   const audioEnergy = audioSystem.update(dt);
   const hand = gestureSystem.handState;
   const isTextMode = state.mode === 'TEXT' || state.mode.startsWith('NUM_');
+
+  if (hand.detected) {
+    _handRayOrigin.set(hand.x * 11.5, -hand.y * 10.5 + 1.0, 28.0);
+    _handRayDir.set(0, 0, -1);
+    shaderEffects.setPointerForceRay(_handRayOrigin, _handRayDir, null, 0.92);
+  }
 
   if (state.mode === 'SCATTER' && hand.detected) {
     const targetRotY = hand.x * Math.PI * 0.85;

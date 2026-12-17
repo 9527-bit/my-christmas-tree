@@ -1,13 +1,21 @@
 /**
- * Unified Pointer, Multi-Touch Pinch-to-Zoom, Focus Swipe, Gyro Parallax & Keyboard Controller
+ * Unified Pointer, 3D Fluid Force-Field Wake, Click Shockwaves,
+ * Multi-Touch Pinch-to-Zoom, Focus Swipe, Gyro Parallax & Keyboard Controller
  */
 
 import * as THREE from 'three';
 
+const _invGroupMat = new THREE.Matrix4();
+const _localOrigin = new THREE.Vector3();
+const _localDir = new THREE.Vector3();
+const _localHit = new THREE.Vector3();
+const _localVel = new THREE.Vector3();
+
 export class InteractionController {
-  constructor({ canvasContainer, sceneManager, photoGallery, state, actions }) {
+  constructor({ canvasContainer, sceneManager, shaderEffects, photoGallery, state, actions }) {
     this.container = canvasContainer;
     this.sceneManager = sceneManager;
+    this.shaderEffects = shaderEffects;
     this.photoGallery = photoGallery;
     this.state = state;
     this.actions = actions;
@@ -16,7 +24,10 @@ export class InteractionController {
     this.ndc = new THREE.Vector2();
     this.lastTapTime = 0;
 
-    // Multi-touch pointer tracking for 2-finger pinch-to-zoom
+    this.prevHitPoint = new THREE.Vector3();
+    this.hasPrevHit = false;
+    this.lastMoveTime = 0;
+
     this.activePointers = new Map();
     this.lastPinchDist = 0;
     this.wasMultiTouch = false;
@@ -38,6 +49,48 @@ export class InteractionController {
     return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
   }
 
+  /**
+   * Projects screen (clientX, clientY) into `mainGroup` local 3D ray + plane intersection
+   * so cursor/finger movement drives real 3D fluid ripples & vortex wakes through the particles.
+   */
+  #updateFluidForceRay(clientX, clientY, strength = 1.0) {
+    if (!this.shaderEffects) return null;
+    const rect = this.container.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return null;
+
+    this.ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+    this.sceneManager.camera.updateMatrixWorld();
+    this.sceneManager.mainGroup.updateMatrixWorld();
+    _invGroupMat.copy(this.sceneManager.mainGroup.matrixWorld).invert();
+
+    this.raycaster.setFromCamera(this.ndc, this.sceneManager.camera);
+    _localOrigin.copy(this.raycaster.ray.origin).applyMatrix4(_invGroupMat);
+    _localDir.copy(this.raycaster.ray.direction).transformDirection(_invGroupMat).normalize();
+
+    // Estimate 3D intersection near the tree axis (closest point on ray to origin)
+    const tClosest = -_localOrigin.dot(_localDir);
+    _localHit.copy(_localOrigin).addScaledVector(_localDir, Math.max(0, tClosest));
+
+    const now = performance.now();
+    const dt = Math.max(0.008, Math.min(0.1, (now - this.lastMoveTime) * 0.001));
+    if (this.hasPrevHit && now - this.lastMoveTime < 140) {
+      _localVel.copy(_localHit).sub(this.prevHitPoint).divideScalar(dt);
+      // Cap extreme flick speeds
+      if (_localVel.lengthSq() > 2500) _localVel.setLength(50);
+    } else {
+      _localVel.set(0, 0, 0);
+    }
+
+    this.prevHitPoint.copy(_localHit);
+    this.hasPrevHit = true;
+    this.lastMoveTime = now;
+
+    this.shaderEffects.setPointerForceRay(_localOrigin, _localDir, _localVel, strength);
+    return _localHit;
+  }
+
   #bindPointerAndPinch() {
     const { state } = this;
 
@@ -50,6 +103,7 @@ export class InteractionController {
         this.wasMultiTouch = true;
         this.lastPinchDist = this.#getPinchDistance();
         state.pointer.active = false;
+        this.shaderEffects?.clearPointerForce();
       } else if (this.activePointers.size === 1) {
         this.wasMultiTouch = false;
         state.pointer.active = true;
@@ -59,6 +113,7 @@ export class InteractionController {
         state.pointer.lastY = e.clientY;
         state.rotation.velX = 0;
         state.rotation.velY = 0;
+        this.#updateFluidForceRay(e.clientX, e.clientY, 0.9);
       }
 
       this.actions.onFirstUserGesture?.();
@@ -84,19 +139,24 @@ export class InteractionController {
         return;
       }
 
-      // Subtle desktop hover parallax when not dragging
+      // Desktop hover: drive 3D fluid force-field wake + gentle camera parallax!
       if (!state.pointer.active) {
-        if (e.pointerType === 'mouse') {
+        if (e.pointerType === 'mouse' && e.target === this.container.firstElementChild) {
           state.tiltParallax.x = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 0.85;
           state.tiltParallax.y = -(e.clientY / Math.max(1, window.innerHeight) - 0.5) * 0.65;
+          this.#updateFluidForceRay(e.clientX, e.clientY, 0.88);
+        } else if (e.pointerType === 'mouse') {
+          this.shaderEffects?.clearPointerForce();
         }
         return;
       }
 
+      // Active drag / touch-move: orbit scene + gentle fluid trail
+      this.#updateFluidForceRay(e.clientX, e.clientY, 0.65);
+
       const dx = e.clientX - state.pointer.lastX;
       const dy = e.clientY - state.pointer.lastY;
 
-      // In FOCUS mode on touch, let horizontal swipe cycle photos cleanly without spinning background wildly
       const spinMult = state.mode === 'FOCUS' ? 0.35 : 1.0;
       state.rotation.y += dx * 0.0055 * spinMult;
       state.rotation.x = THREE.MathUtils.clamp(
@@ -112,13 +172,17 @@ export class InteractionController {
       state.pointer.lastY = e.clientY;
     });
 
+    this.container.addEventListener('pointerleave', () => {
+      this.hasPrevHit = false;
+      this.shaderEffects?.clearPointerForce();
+    });
+
     const onPointerEnd = (e) => {
       this.activePointers.delete(e.pointerId);
       if (this.activePointers.size < 2) {
         this.lastPinchDist = 0;
       }
 
-      // Detect horizontal swipe gesture in FOCUS mode to cycle Prev/Next photo
       if (
         !this.wasMultiTouch &&
         state.pointer.active &&
@@ -134,6 +198,10 @@ export class InteractionController {
 
       if (this.activePointers.size === 0) {
         state.pointer.active = false;
+        if (e.pointerType !== 'mouse') {
+          this.hasPrevHit = false;
+          this.shaderEffects?.clearPointerForce();
+        }
       }
     };
 
@@ -154,7 +222,7 @@ export class InteractionController {
       { passive: false }
     );
 
-    // Single click / tap photo inspection via Raycaster
+    // Single click / tap: inspect Polaroid/Live Photo frame OR launch 3D Spherical Shockwave Ring!
     this.container.addEventListener('click', (e) => {
       if (this.wasMultiTouch) return;
       const dist = Math.hypot(e.clientX - state.pointer.startX, e.clientY - state.pointer.startY);
@@ -177,7 +245,12 @@ export class InteractionController {
 
       if (state.mode === 'FOCUS') {
         this.actions.setMode('TREE');
+        return;
       }
+
+      // Clicked empty 3D space -> fire an expanding spherical shockwave ring from the click point!
+      const hitCenter = this.#updateFluidForceRay(e.clientX, e.clientY, 1.0);
+      this.shaderEffects?.triggerShockwave(hitCenter);
     });
 
     // Mobile double-tap to hide/restore HUD
@@ -195,7 +268,6 @@ export class InteractionController {
   }
 
   #bindParallax() {
-    // Gentle mobile gyroscope tilt parallax (non-intrusive passive listener where supported)
     window.addEventListener(
       'deviceorientation',
       (e) => {
@@ -210,7 +282,6 @@ export class InteractionController {
   #bindKeyboard() {
     window.addEventListener('keydown', (e) => {
       if (this.#isTypingInInput(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-      // Do not trigger global hotkeys while a modal <dialog> is open
       if (document.querySelector('dialog[open]')) return;
 
       const key = e.key.toLowerCase();
