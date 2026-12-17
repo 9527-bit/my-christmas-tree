@@ -1,10 +1,10 @@
 /**
- * Grand Luxury Tree 4.0 — Creative Worlds Edition
- * Replaces traditional pine/gift-box clichés with 4 avant-garde 3D Christmas Tree Worlds:
- * 1) `nebula`     — ✨ 流光幻彩粒子树 (11,600+ Pure GPU Light Particles with live custom color pickers & rainbow flow)
- * 2) `cosmic`     — 🪐 星际天体星盘树 (Ringed Saturns, 3D Crescent Moons, Brass Astrolabe Gyros & Star-Crystals)
- * 3) `patisserie` — 🍬 法式甜品马卡龙塔 (Double-Shell Macarons, Iced Gingerbread Stars, Caramel Puffs & Meringues)
- * 4) `origami`    — 🦢 折纸飞鸟许愿灯树 (Folded Origami Cranes, Warm Sky Wish Lanterns, Stained Glass & Lucky Stars)
+ * Grand Luxury Tree 4.1 — Pure Luminous Particle Edition
+ * Exclusively dedicated to a high-visibility, multi-layered GPU Particle Christmas Tree:
+ * - 10,000 Core Nebula Particles (braided double-helix streams + 16 star-scallop bough waves + rising fireflies)
+ * - 420 Large Hero Diamond Star-Sparks (prominent jewel beacons in Tree, Scatter Galaxy & 3D Text modes)
+ * - 2,600 Ambient Stardust Particles + 1,400 Gentle Snowflakes (14,420 total GPU particles)
+ * - Live dual color pickers, prismatic rainbow aurora flow & particle size control
  */
 
 export const PARTICLE_COLOR_PRESETS = [
@@ -17,35 +17,9 @@ export const PARTICLE_COLOR_PRESETS = [
 ];
 
 export const THEMES = {
-  champagne: {
-    id: 'champagne',
-    label: '香槟暖金',
-    bgTop: '#030712',
-    bgMid: '#0b1829',
-    bgHorizon: '#162d3d',
-    fog: 0x060e1c,
-    auroraA: '#1d4f6e',
-    auroraB: '#8a5d1c',
-    gold: 0xffd966,
-    accent: 0xd94862,
-    foliage: 0x1b3a5c,
-    foliageHighlight: 0x2f5d8a,
-    crystal: 0xfff5d6,
-    ribbonA: '#ffe58f',
-    ribbonB: '#ff9d2e',
-    dustA: '#fff1b8',
-    dustB: '#ffd166',
-    iceCore: '#1e3f5a',
-    iceRim: '#ffd97d',
-    spotPrimary: 0xffd27d,
-    spotSecondary: 0x5d88ff,
-    innerLight: 0xffa62b,
-    uiAccent: '#e2bf65',
-    uiAccentStrong: '#f7df94',
-  },
   aurora: {
     id: 'aurora',
-    label: '极光冰蓝',
+    label: '极光夜幕',
     bgTop: '#020814',
     bgMid: '#07192e',
     bgHorizon: '#0e3248',
@@ -53,14 +27,6 @@ export const THEMES = {
     auroraA: '#18c2b4',
     auroraB: '#6d4aff',
     gold: 0xdceeff,
-    accent: 0x38bdf8,
-    foliage: 0x10384f,
-    foliageHighlight: 0x1f6482,
-    crystal: 0xc2f5ff,
-    ribbonA: '#7ef9e5',
-    ribbonB: '#8b5cf6',
-    dustA: '#a5f3fc',
-    dustB: '#c084fc',
     iceCore: '#0d3b4f',
     iceRim: '#7ee8fa',
     spotPrimary: 0xbde8ff,
@@ -69,9 +35,27 @@ export const THEMES = {
     uiAccent: '#7edbf0',
     uiAccentStrong: '#c5f4ff',
   },
+  champagne: {
+    id: 'champagne',
+    label: '香槟星夜',
+    bgTop: '#030712',
+    bgMid: '#0b1829',
+    bgHorizon: '#162d3d',
+    fog: 0x060e1c,
+    auroraA: '#1d4f6e',
+    auroraB: '#8a5d1c',
+    gold: 0xffd966,
+    iceCore: '#1e3f5a',
+    iceRim: '#ffd97d',
+    spotPrimary: 0xffd27d,
+    spotSecondary: 0x5d88ff,
+    innerLight: 0xffa62b,
+    uiAccent: '#e2bf65',
+    uiAccentStrong: '#f7df94',
+  },
   crimson: {
     id: 'crimson',
-    label: '绯红甜梦',
+    label: '绯红暮光',
     bgTop: '#0e0409',
     bgMid: '#210914',
     bgHorizon: '#381222',
@@ -79,14 +63,6 @@ export const THEMES = {
     auroraA: '#9d174d',
     auroraB: '#d97706',
     gold: 0xf7cfa0,
-    accent: 0xf43f5e,
-    foliage: 0x3b1525,
-    foliageHighlight: 0x69233d,
-    crystal: 0xffe4ec,
-    ribbonA: '#ffd6a5',
-    ribbonB: '#fb7185',
-    dustA: '#ffe3ec',
-    dustB: '#ff8fa3',
     iceCore: '#2e0e1b',
     iceRim: '#f4a28c',
     spotPrimary: 0xffd6b8,
@@ -97,7 +73,7 @@ export const THEMES = {
   },
   emerald: {
     id: 'emerald',
-    label: '琉璃翡翠',
+    label: '翡翠深林',
     bgTop: '#020c09',
     bgMid: '#072019',
     bgHorizon: '#0f382b',
@@ -105,14 +81,6 @@ export const THEMES = {
     auroraA: '#10b981',
     auroraB: '#d9a441',
     gold: 0xf0c85a,
-    accent: 0x34d399,
-    foliage: 0x0c422c,
-    foliageHighlight: 0x1a6e4c,
-    crystal: 0xd8ffe8,
-    ribbonA: '#fff0a8',
-    ribbonB: '#38d39f',
-    dustA: '#d1fae5',
-    dustB: '#f6d575',
     iceCore: '#0b3824',
     iceRim: '#74e39a',
     spotPrimary: 0xffe28a,
@@ -123,261 +91,53 @@ export const THEMES = {
   },
 };
 
-/**
- * Four Avant-Garde Creative Tree Worlds (完全告别传统松枝礼盒)
- */
-export const SCENIC_PRESETS = {
-  nebula: {
-    id: 'nebula',
-    icon: '✨',
-    label: '流光幻彩粒子树',
-    subtitle: 'Luminous Particle Nebula',
-    tagline: '纯光无实体 · 双螺旋能量流 · 自由调色',
-    swatch: 'linear-gradient(135deg, #38f9d7, #7c3aed 55%, #091228)',
-    defaultTheme: 'aurora',
-    defaultParticleColors: { colorA: '#38f9d7', colorB: '#9d4edd', rainbow: false },
-    lighting: {
-      exposure: 1.0,
-      ambient: 0.22,
-      hemi: 0.3,
-      fill: 0.22,
-      innerIntensity: 2.2,
-      innerDistance: 24,
-      innerColorOverride: null,
-      spotPrimaryIntensity: 360,
-      spotPrimaryColorOverride: null,
-      spotPrimaryPos: [24, 38, 32],
-      spotPrimaryAngle: 0.56,
-      spotPrimaryPenumbra: 0.7,
-      spotSecondaryIntensity: 200,
-      spotSecondaryPos: [-26, 22, -26],
-      bloomStrength: 0.38,
-      bloomThreshold: 0.82,
-      bloomRadius: 0.42,
-      audioBloomGain: 0.32,
-      audioInnerGain: 1.5,
-      candleFlicker: false,
-      vignette: 0.38,
-    },
-    materials: {
-      frameEnv: 0.65,
-    },
-    shaders: {
-      baseStyle: 0, // Holographic Energy Ripple Rings
-      nebulaTreeActive: 1.0,
-      ribbonTubeFactor: 0.0,
-      ribbonSilkMode: 0.0,
-      fairyLightFactor: 0.0,
-      fairyWarmth: 0.2,
-      spotlightBeam: 0.0,
-      ribbonGlow: 0.92,
-      dustTreeOpacity: 0.46,
-      dustBrightness: 0.96,
-      dustSizeScale: 0.92,
-      snowDensity: 0.62,
-      snowOpacity: 0.38,
-      skyAuroraStrength: 0.16,
-      skyBrightness: 0.88,
-      audioReactivity: 0.82,
-    },
+export const PARTICLE_STAGE_PROFILE = {
+  lighting: {
+    exposure: 1.0,
+    ambient: 0.24,
+    hemi: 0.32,
+    fill: 0.24,
+    innerIntensity: 2.35,
+    innerDistance: 25,
+    spotPrimaryIntensity: 360,
+    spotPrimaryPos: [24, 38, 32],
+    spotPrimaryAngle: 0.56,
+    spotPrimaryPenumbra: 0.7,
+    spotSecondaryIntensity: 200,
+    spotSecondaryPos: [-26, 22, -26],
+    bloomStrength: 0.36,
+    bloomThreshold: 0.84,
+    bloomRadius: 0.4,
+    audioBloomGain: 0.28,
+    audioInnerGain: 1.5,
+    vignette: 0.36,
   },
-
-  cosmic: {
-    id: 'cosmic',
-    icon: '🪐',
-    label: '星际天体星盘树',
-    subtitle: 'Cosmic Orrery',
-    tagline: '带环土星 · 金色弯月 · 黄铜浑天仪',
-    swatch: 'linear-gradient(135deg, #ffd97d, #3b82f6 54%, #091024)',
-    defaultTheme: 'champagne',
-    defaultParticleColors: { colorA: '#ffe58f', colorB: '#60a5fa', rainbow: false },
-    lighting: {
-      exposure: 0.96,
-      ambient: 0.22,
-      hemi: 0.32,
-      fill: 0.26,
-      innerIntensity: 3.1,
-      innerDistance: 24,
-      innerColorOverride: 0xffb84d,
-      spotPrimaryIntensity: 520,
-      spotPrimaryColorOverride: 0xffe6b3,
-      spotPrimaryPos: [26, 40, 34],
-      spotPrimaryAngle: 0.54,
-      spotPrimaryPenumbra: 0.68,
-      spotSecondaryIntensity: 260,
-      spotSecondaryPos: [-28, 22, -26],
-      bloomStrength: 0.28,
-      bloomThreshold: 0.89,
-      bloomRadius: 0.36,
-      audioBloomGain: 0.22,
-      audioInnerGain: 1.35,
-      candleFlicker: false,
-      vignette: 0.42,
-    },
-    materials: {
-      frameEnv: 0.68,
-    },
-    shaders: {
-      baseStyle: 1, // Engraved Brass Astronomical Star-Chart Dial
-      nebulaTreeActive: 0.0,
-      ribbonTubeFactor: 0.72,
-      ribbonSilkMode: 0.0,
-      fairyLightFactor: 0.65,
-      fairyWarmth: 0.75,
-      spotlightBeam: 0.45,
-      ribbonGlow: 0.78,
-      dustTreeOpacity: 0.34,
-      dustBrightness: 0.9,
-      dustSizeScale: 0.84,
-      snowDensity: 0.48,
-      snowOpacity: 0.32,
-      skyAuroraStrength: 0.14,
-      skyBrightness: 0.84,
-      audioReactivity: 0.7,
-    },
+  materials: {
+    frameEnv: 0.65,
   },
-
-  patisserie: {
-    id: 'patisserie',
-    icon: '🍬',
-    label: '法式甜品马卡龙塔',
-    subtitle: 'Parisian Croquembouche',
-    tagline: '夹心马卡龙 · 糖霜姜饼星 · 焦糖泡芙',
-    swatch: 'linear-gradient(135deg, #ffb3c6, #f6bd60 54%, #6d2e46)',
-    defaultTheme: 'crimson',
-    defaultParticleColors: { colorA: '#ffe3ec', colorB: '#ffb703', rainbow: false },
-    lighting: {
-      exposure: 0.98,
-      ambient: 0.3,
-      hemi: 0.4,
-      fill: 0.32,
-      innerIntensity: 2.8,
-      innerDistance: 23,
-      innerColorOverride: 0xffa07a,
-      spotPrimaryIntensity: 480,
-      spotPrimaryColorOverride: 0xfff0e0,
-      spotPrimaryPos: [24, 38, 36],
-      spotPrimaryAngle: 0.56,
-      spotPrimaryPenumbra: 0.72,
-      spotSecondaryIntensity: 220,
-      spotSecondaryPos: [-26, 24, -24],
-      bloomStrength: 0.24,
-      bloomThreshold: 0.91,
-      bloomRadius: 0.34,
-      audioBloomGain: 0.18,
-      audioInnerGain: 1.15,
-      candleFlicker: false,
-      vignette: 0.3,
-    },
-    materials: {
-      frameEnv: 0.55,
-    },
-    shaders: {
-      baseStyle: 2, // Porcelain Cake Platter with Gold Filigree Rim
-      nebulaTreeActive: 0.0,
-      ribbonTubeFactor: 0.92,
-      ribbonSilkMode: 1.0,
-      fairyLightFactor: 0.78,
-      fairyWarmth: 0.95,
-      spotlightBeam: 0.0,
-      ribbonGlow: 0.8,
-      dustTreeOpacity: 0.24,
-      dustBrightness: 0.85,
-      dustSizeScale: 0.75,
-      snowDensity: 0.72,
-      snowOpacity: 0.44,
-      skyAuroraStrength: 0.09,
-      skyBrightness: 0.88,
-      audioReactivity: 0.65,
-    },
-  },
-
-  origami: {
-    id: 'origami',
-    icon: '🦢',
-    label: '折纸飞鸟与许愿灯',
-    subtitle: 'Origami & Sky Lanterns',
-    tagline: '流光千纸鹤 · 暖烛孔明灯 · 彩绘琉璃',
-    swatch: 'linear-gradient(135deg, #fff1c1, #f59e0b 52%, #0f382b)',
-    defaultTheme: 'emerald',
-    defaultParticleColors: { colorA: '#fff1b8', colorB: '#34d399', rainbow: false },
-    lighting: {
-      exposure: 0.95,
-      ambient: 0.24,
-      hemi: 0.34,
-      fill: 0.24,
-      innerIntensity: 3.4,
-      innerDistance: 25,
-      innerColorOverride: 0xffa23a,
-      spotPrimaryIntensity: 460,
-      spotPrimaryColorOverride: 0xffe8c2,
-      spotPrimaryPos: [18, 42, 30],
-      spotPrimaryAngle: 0.52,
-      spotPrimaryPenumbra: 0.76,
-      spotSecondaryIntensity: 190,
-      spotSecondaryPos: [-26, 20, -24],
-      bloomStrength: 0.27,
-      bloomThreshold: 0.89,
-      bloomRadius: 0.36,
-      audioBloomGain: 0.2,
-      audioInnerGain: 1.25,
-      candleFlicker: true,
-      vignette: 0.38,
-    },
-    materials: {
-      frameEnv: 0.52,
-    },
-    shaders: {
-      baseStyle: 3, // Tranquil Zen Water Mirror with Expanding Golden Ripples
-      nebulaTreeActive: 0.0,
-      ribbonTubeFactor: 0.55,
-      ribbonSilkMode: 0.5,
-      fairyLightFactor: 0.88,
-      fairyWarmth: 1.0,
-      spotlightBeam: 0.65,
-      ribbonGlow: 0.78,
-      dustTreeOpacity: 0.3,
-      dustBrightness: 0.88,
-      dustSizeScale: 0.8,
-      snowDensity: 0.58,
-      snowOpacity: 0.38,
-      skyAuroraStrength: 0.12,
-      skyBrightness: 0.82,
-      audioReactivity: 0.68,
-    },
+  shaders: {
+    ribbonGlow: 1.0,
+    dustTreeOpacity: 0.62,
+    dustBrightness: 1.12,
+    snowDensity: 0.62,
+    snowOpacity: 0.4,
+    skyAuroraStrength: 0.18,
+    skyBrightness: 0.9,
+    audioReactivity: 0.85,
   },
 };
-
-export const SCENIC_ORDER = ['nebula', 'cosmic', 'patisserie', 'origami'];
-
-/**
- * Normalize legacy scenic IDs from older saved KV gift cards so old links never break
- */
-const LEGACY_SCENIC_MAP = {
-  heritage: 'nebula',
-  nordic: 'cosmic',
-  theatre: 'patisserie',
-  cinema: 'origami',
-};
-
-export function normalizeScenicId(id) {
-  if (SCENIC_PRESETS[id]) return id;
-  if (LEGACY_SCENIC_MAP[id]) return LEGACY_SCENIC_MAP[id];
-  return 'nebula';
-}
 
 export const CONFIG = {
   tree: {
     height: 24,
-    radius: 8.6,
+    radius: 8.8,
     yOffset: -2.1,
   },
   counts: {
-    nebulaCore: 9000, // Pure Light-Particle Nebula Tree GPU stream
-    worldItems: 1480, // Per-world 3D creative sculptures (Saturns / Macarons / Origami Cranes)
-    fairyLights: 280,
-    dust: 2600,
-    snow: 1400,
+    nebulaCore: 10000, // Primary braided helix + 16-tier light-wave bough + firefly core
+    heroSparks: 420,   // Large 4-ray diamond starlight beacons (highly visible in Tree & Scatter Galaxy)
+    dust: 2600,        // Surrounding luminous bokeh stardust aura
+    snow: 1400,        // Gentle winter snowfall
   },
   camera: {
     fov: 42,
@@ -387,21 +147,22 @@ export const CONFIG = {
     maxZ: 92,
   },
   defaults: {
-    scenicStyle: 'nebula',
     theme: 'aurora',
-    bloomStrength: 0.38,
+    particleScale: 1.0,
+    bloomStrength: 0.36,
     autoSpinSpeed: 0.24,
     snowDensity: 0.62,
-    ribbonGlow: 0.92,
-    audioReactivity: 0.82,
+    ribbonGlow: 1.0,
+    audioReactivity: 0.85,
     customText: '2026',
     particleColorA: '#38f9d7',
     particleColorB: '#9d4edd',
     particleRainbow: false,
   },
   audio: {
-    defaultTrack: './bgm.mp3',
-    defaultVolume: 0.55,
+    defaultTrack: './bgm.mp3?v=4.1',
+    defaultMode: 'bgm', // 'bgm' (Remastered 喜帖街) | 'crystal' (Lossless Crystal Celesta) | 'custom'
+    defaultVolume: 0.65,
   },
   mediapipe: {
     wasmDir: './assets/vendor/mediapipe/wasm',
@@ -418,18 +179,18 @@ export function createInitialState() {
   return {
     mode: 'TREE', // TREE | SCATTER | FOCUS | NUM_1 | NUM_2 | NUM_3 | TEXT
     customText: CONFIG.defaults.customText,
-    scenicStyle: CONFIG.defaults.scenicStyle,
     theme: CONFIG.defaults.theme,
+    audioMode: CONFIG.audio.defaultMode,
     particleColors: {
       colorA: CONFIG.defaults.particleColorA,
       colorB: CONFIG.defaults.particleColorB,
       rainbow: CONFIG.defaults.particleRainbow,
-      customLocked: false, // Becomes true when user manually picks colors
     },
     focusIndex: -1,
     uiHidden: false,
     reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
     settings: {
+      particleScale: CONFIG.defaults.particleScale,
       bloomStrength: CONFIG.defaults.bloomStrength,
       autoSpinSpeed: CONFIG.defaults.autoSpinSpeed,
       snowDensity: CONFIG.defaults.snowDensity,

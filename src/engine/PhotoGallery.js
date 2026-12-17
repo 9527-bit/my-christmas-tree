@@ -1,15 +1,18 @@
 /**
- * 3D Framed Polaroid Photo Gallery Wall (3.0 Edition)
+ * 3D Framed Polaroid & Live Photo (`实况照片`) Gallery Wall (4.2 Edition)
+ * - Supports static photos AND dynamic 3D Live Photos (`THREE.VideoTexture`) with `◉ 实况` badge:
+ *   1) Android Motion Photos (auto-extracted embedded MP4 from `.jpg`)
+ *   2) Paired Apple Live Photos (`IMG_xxxx.JPG` + `IMG_xxxx.MOV`)
+ *   3) Direct short video clips (`.mov` / `.mp4` / `.webm`, including iOS "Save as Video" Live Photos)
  * - Automatic client-side `createImageBitmap` downsampling to 1024px (prevents mobile VRAM crashes)
- * - Optional engraved gold Polaroid caption plate on the bottom chin of each frame
- * - Seamless Gift Card photo loading from Cloudflare R2 (`/api/photos/...`)
+ * - Instant static cover display with seamless hot-swap to `VideoTexture` once buffered (zero black frames!)
  */
 
 import * as THREE from 'three';
-import { CONFIG, SCENIC_PRESETS, THEMES, normalizeScenicId } from '../config.js';
+import { CONFIG, PARTICLE_STAGE_PROFILE, THEMES } from '../config.js';
 import { damp, dampAlpha, sampleScatterPoint } from '../utils/math.js';
 import { createFallbackCardTexture } from '../utils/textures.js';
-import { compressImageFile } from '../utils/image.js';
+import { parseMediaInputs } from '../utils/image.js';
 
 const _targetPos = new THREE.Vector3();
 const _worldTarget = new THREE.Vector3();
@@ -45,6 +48,50 @@ function createCaptionPlateTexture(text) {
   return tex;
 }
 
+function createLiveBadgeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 240;
+  canvas.height = 76;
+  const ctx = canvas.getContext('2d');
+
+  // Rounded frosted pill
+  const r = 34;
+  ctx.beginPath();
+  ctx.roundRect(4, 4, 232, 68, r);
+  ctx.fillStyle = 'rgba(10, 16, 28, 0.78)';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255, 226, 138, 0.75)';
+  ctx.stroke();
+
+  // Concentric Live Photo icon rings
+  const cx = 44;
+  const cy = 38;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+  ctx.strokeStyle = '#ffe28a';
+  ctx.lineWidth = 2.6;
+  ctx.setLineDash([4, 3.5]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffe28a';
+  ctx.fill();
+
+  // Label text
+  ctx.fillStyle = '#fff6dc';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 28px ui-sans-serif, -apple-system, "PingFang SC", sans-serif';
+  ctx.fillText('实况 LIVE', 72, 39);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class PhotoGallery {
   constructor(parentGroup) {
     this.parentGroup = parentGroup;
@@ -53,15 +100,14 @@ export class PhotoGallery {
 
     this.items = [];
     this.onCountChange = null;
-    this.currentScenicId = CONFIG.defaults.scenicStyle;
     this.currentThemeId = CONFIG.defaults.theme;
 
     this.frameGeo = new THREE.BoxGeometry(1.42, 1.42, 0.06);
     this.frameMat = new THREE.MeshStandardMaterial({
-      color: THEMES.champagne.gold,
+      color: THEMES.aurora.gold,
       metalness: 0.84,
-      roughness: 0.36,
-      envMapIntensity: 0.55,
+      roughness: 0.34,
+      envMapIntensity: PARTICLE_STAGE_PROFILE.materials.frameEnv,
     });
     this.backingMat = new THREE.MeshStandardMaterial({
       color: 0x111318,
@@ -69,17 +115,24 @@ export class PhotoGallery {
       metalness: 0.15,
     });
 
+    this.liveBadgeGeo = new THREE.PlaneGeometry(0.36, 0.114);
+    this.liveBadgeMat = new THREE.MeshBasicMaterial({
+      map: createLiveBadgeTexture(),
+      transparent: true,
+      depthWrite: false,
+    });
+
     this.textureLoader = new THREE.TextureLoader();
     this.textureLoader.setCrossOrigin('anonymous');
-  }
 
-  applyScenicPreset(scenicId) {
-    const id = normalizeScenicId(scenicId);
-    const preset = SCENIC_PRESETS[id] ?? SCENIC_PRESETS.nebula;
-    this.currentScenicId = preset.id;
-    this.frameMat.envMapIntensity = preset.materials.frameEnv ?? 0.55;
-    this.frameMat.roughness = preset.id === 'patisserie' ? 0.44 : preset.id === 'cosmic' ? 0.28 : 0.36;
-    this.#syncFrameColor();
+    // Resume any paused Live Photo videos when browser tab becomes active again
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        for (const item of this.items) {
+          item.videoEl?.play?.().catch(() => {});
+        }
+      }
+    });
   }
 
   applyTheme(themeId) {
@@ -89,17 +142,29 @@ export class PhotoGallery {
 
   #syncFrameColor() {
     const theme = THEMES[this.currentThemeId] ?? THEMES.aurora;
-    if (this.currentScenicId === 'nebula') {
-      this.frameMat.color.setHex(0xd8e8f8).lerp(new THREE.Color(theme.gold), 0.42);
-    } else if (this.currentScenicId === 'patisserie') {
-      this.frameMat.color.setHex(0xf8d9c8).lerp(new THREE.Color(theme.gold), 0.5);
-    } else {
-      this.frameMat.color.setHex(theme.gold);
+    this.frameMat.color.setHex(0xd8e8f8).lerp(new THREE.Color(theme.gold), 0.45);
+  }
+
+  #disposeItemMedia(item) {
+    if (item.videoEl) {
+      item.videoEl.pause();
+      item.videoEl.removeAttribute('src');
+      item.videoEl.load();
+      item.videoEl = null;
+    }
+    if (item.videoTexture) {
+      item.videoTexture.dispose();
+      item.videoTexture = null;
+    }
+    if (item.ownedVideoUrl) {
+      URL.revokeObjectURL(item.ownedVideoUrl);
+      item.ownedVideoUrl = null;
     }
   }
 
   clearAll() {
     for (const item of this.items) {
+      this.#disposeItemMedia(item);
       this.group.remove(item.mesh);
     }
     this.items = [];
@@ -110,7 +175,7 @@ export class PhotoGallery {
     CONFIG.preloadImages.forEach((entry, idx) => {
       const url = typeof entry === 'string' ? entry : entry.url;
       const caption = typeof entry === 'string' ? '' : entry.caption;
-      this.#loadUrlWithFallback(url, caption, idx);
+      this.#loadUrlWithFallback({ url, caption }, idx);
     });
   }
 
@@ -121,46 +186,106 @@ export class PhotoGallery {
     }
     this.clearAll();
     photoEntries.forEach((entry, idx) => {
-      this.#loadUrlWithFallback(entry.url, entry.caption || '', idx);
+      this.#loadUrlWithFallback(
+        {
+          url: entry.url,
+          caption: entry.caption || '',
+          videoUrl: entry.videoUrl || '',
+        },
+        idx
+      );
     });
   }
 
-  #loadUrlWithFallback(url, caption, idx) {
+  #loadUrlWithFallback({ url, caption = '', videoUrl = '' }, idx) {
     this.textureLoader.load(
       url,
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
-        this.addPhotoTexture(tex, caption);
+        const item = this.addPhotoTexture(tex, caption, { isLive: Boolean(videoUrl) });
+        if (videoUrl) {
+          this.#attachLiveVideo(item, videoUrl, false);
+        }
       },
       undefined,
       () => {
         const card = FALLBACK_CARDS[idx % FALLBACK_CARDS.length];
         const fallbackTex = createFallbackCardTexture(card.title, card.subtitle, card.palette);
-        this.addPhotoTexture(fallbackTex, caption || card.subtitle);
+        const item = this.addPhotoTexture(fallbackTex, caption || card.subtitle, {
+          isLive: Boolean(videoUrl),
+        });
+        if (videoUrl) {
+          this.#attachLiveVideo(item, videoUrl, false);
+        }
       }
     );
   }
 
-  async addPhotoFiles(fileList) {
-    const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
-    if (!files.length) return 0;
+  #attachLiveVideo(item, videoUrl, isOwnedObjectUrl = false) {
+    if (!item || !videoUrl) return;
+    const video = document.createElement('video');
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.preload = 'auto';
+    if (!videoUrl.startsWith('blob:')) {
+      video.crossOrigin = 'anonymous';
+    }
+    video.src = videoUrl;
 
-    for (const file of files) {
-      try {
-        const { canvas } = await compressImageFile(file, { maxDim: 1024, quality: 0.86 });
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 22);
-        this.addPhotoTexture(tex, cleanName);
-      } catch {
-        // Skip unreadable image file gracefully
+    item.videoEl = video;
+    item.ownedVideoUrl = isOwnedObjectUrl ? videoUrl : null;
+
+    let swapped = false;
+    const activateVideoTexture = () => {
+      if (swapped || !item.videoEl) return;
+      swapped = true;
+      const vTex = new THREE.VideoTexture(video);
+      vTex.colorSpace = THREE.SRGBColorSpace;
+      vTex.minFilter = THREE.LinearFilter;
+      vTex.magFilter = THREE.LinearFilter;
+      vTex.generateMipmaps = false;
+
+      item.videoTexture = vTex;
+      item.photoMat.map = vTex;
+      item.photoMat.needsUpdate = true;
+      video.play().catch(() => {});
+    };
+
+    video.addEventListener('loadeddata', activateVideoTexture, { once: true });
+    video.addEventListener(
+      'error',
+      () => {
+        // Keep static cover texture intact if browser lacks codec support
+      },
+      { once: true }
+    );
+    video.load();
+  }
+
+  async addPhotoFiles(fileList) {
+    const parsedItems = await parseMediaInputs(fileList, { maxItems: 30, maxDim: 1024, quality: 0.86 });
+    if (!parsedItems.length) return { total: 0, liveCount: 0 };
+
+    let liveCount = 0;
+    for (const entry of parsedItems) {
+      const tex = new THREE.CanvasTexture(entry.coverCanvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const item = this.addPhotoTexture(tex, entry.caption, { isLive: entry.isLive });
+
+      if (entry.isLive && entry.videoBlob) {
+        liveCount += 1;
+        const videoObjUrl = URL.createObjectURL(entry.videoBlob);
+        this.#attachLiveVideo(item, videoObjUrl, true);
       }
     }
 
-    return files.length;
+    return { total: parsedItems.length, liveCount };
   }
 
-  addPhotoTexture(texture, caption = '') {
+  addPhotoTexture(texture, caption = '', { isLive = false } = {}) {
     let width = 1.24;
     let height = 1.24;
     if (texture.image && texture.image.width && texture.image.height) {
@@ -191,6 +316,13 @@ export class PhotoGallery {
 
     holder.add(frame, photoFront, photoBack);
 
+    // Mount frosted-gold `◉ 实况 LIVE` badge on top-left corner of Live Photos
+    if (isLive) {
+      const badge = new THREE.Mesh(this.liveBadgeGeo, this.liveBadgeMat);
+      badge.position.set(-width * 0.5 + 0.22, height * 0.5 - 0.095, 0.039);
+      holder.add(badge);
+    }
+
     if (caption) {
       const plateGeo = new THREE.PlaneGeometry(width * 0.94, 0.18);
       const plateMat = new THREE.MeshBasicMaterial({
@@ -207,7 +339,13 @@ export class PhotoGallery {
 
     const item = {
       mesh: holder,
+      photoMat,
       caption,
+      isLive,
+      livePulse: 0,
+      videoEl: null,
+      videoTexture: null,
+      ownedVideoUrl: null,
       posTree: new THREE.Vector3(),
       posScatter: sampleScatterPoint(new THREE.Vector3(), 10, 21),
       posTextRing: new THREE.Vector3(),
@@ -226,6 +364,7 @@ export class PhotoGallery {
     holder.position.copy(item.posTree);
 
     this.onCountChange?.(this.items.length);
+    return item;
   }
 
   #layoutPhotos() {
@@ -264,6 +403,27 @@ export class PhotoGallery {
     return this.items[index]?.caption || '';
   }
 
+  isLiveAt(index) {
+    return Boolean(this.items[index]?.isLive);
+  }
+
+  /**
+   * Triggers a gentle Apple Live-Photo replay & optical micro-bounce when focused
+   */
+  notifyFocus(index) {
+    const item = this.items[index];
+    if (!item) return;
+    if (item.isLive && item.videoEl) {
+      try {
+        item.videoEl.currentTime = 0;
+      } catch {
+        // Ignore seek before metadata ready
+      }
+      item.videoEl.play().catch(() => {});
+      item.livePulse = 1.0;
+    }
+  }
+
   resolveHitIndex(hitObject) {
     let obj = hitObject;
     while (obj && obj.parent && obj.parent !== this.group) {
@@ -297,6 +457,12 @@ export class PhotoGallery {
       const item = this.items[i];
       const isFocused = mode === 'FOCUS' && i === focusIdx;
 
+      if (item.livePulse > 0.005) {
+        item.livePulse = damp(item.livePulse, 0, 3.6, dt);
+      } else {
+        item.livePulse = 0;
+      }
+
       if (isFocused) _targetPos.copy(_worldTarget);
       else if (isTextMode) _targetPos.copy(item.posTextRing);
       else if (mode === 'SCATTER' || mode === 'FOCUS') _targetPos.copy(item.posScatter);
@@ -316,7 +482,7 @@ export class PhotoGallery {
       }
 
       let targetS = item.baseScale;
-      if (isFocused) targetS = 4.15;
+      if (isFocused) targetS = 4.15 * (1 + item.livePulse * 0.055);
       else if (mode === 'SCATTER') targetS = item.baseScale * 2.1;
       else if (isTextMode) targetS = item.baseScale * 1.15;
       else if (mode === 'FOCUS') targetS = item.baseScale * 0.72;

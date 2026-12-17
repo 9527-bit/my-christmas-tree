@@ -1,42 +1,36 @@
 /**
- * Grand Luxury Tree 3.0 — Cloudflare Worker Edge Backend
- * - POST /api/gifts            Create custom holiday gift card + upload compressed photos to R2
+ * Grand Luxury Tree 4.2 — Cloudflare Worker Edge Backend
+ * - POST /api/gifts            Create custom holiday gift card + upload compressed photos & Live Photo videos to R2
  * - GET  /api/gifts/:id        Retrieve gift metadata from Workers KV
- * - GET  /api/photos/:id/:file Stream gift photo directly from R2 with immutable caching
+ * - GET  /api/photos/:id/:file Stream gift photo or Live Photo video (HTTP 206 Range) directly from R2
  * - GET  /api/stats            Read global Christmas tree light-up & gift counters
  * - POST /api/light            Increment global light-up counter (rate-limited per IP)
  */
 
 const VALID_THEMES = new Set(['champagne', 'aurora', 'crimson', 'emerald']);
-const VALID_SCENIC_STYLES = new Set(['nebula', 'cosmic', 'patisserie', 'origami']);
-const LEGACY_SCENIC_MAP = {
-  heritage: 'nebula',
-  nordic: 'cosmic',
-  theatre: 'patisserie',
-  cinema: 'origami',
-};
+const ALLOWED_MIME = new Map([
+  ['image/jpeg', 'jpg'],
+  ['image/webp', 'webp'],
+  ['image/png', 'png'],
+]);
+const ALLOWED_VIDEO_MIME = new Map([
+  ['video/mp4', 'mp4'],
+  ['video/quicktime', 'mov'],
+  ['video/webm', 'webm'],
+]);
 
-function normalizeScenicStyle(raw) {
-  if (VALID_SCENIC_STYLES.has(raw)) return raw;
-  if (LEGACY_SCENIC_MAP[raw]) return LEGACY_SCENIC_MAP[raw];
-  return 'nebula';
-}
+const MAX_PHOTOS_PER_GIFT = 6;
+const MAX_PHOTO_BYTES = 650 * 1024; // 650 KB per pre-compressed cover photo
+const MAX_VIDEO_BYTES = 8 * 1024 * 1024; // 8 MB per companion Live Photo short video
+const GIFT_TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+const ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const MEDIA_FILENAME_RE = /^(?:p[1-6]\.(?:jpg|webp|png)|v[1-6]\.(?:mp4|mov|webm))$/;
 
 function cleanHexColor(value, fallback = '') {
   if (typeof value !== 'string') return fallback;
   const trimmed = value.trim();
   return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toLowerCase() : fallback;
 }
-const ALLOWED_MIME = new Map([
-  ['image/jpeg', 'jpg'],
-  ['image/webp', 'webp'],
-  ['image/png', 'png'],
-]);
-
-const MAX_PHOTOS_PER_GIFT = 6;
-const MAX_PHOTO_BYTES = 650 * 1024; // 650 KB per pre-compressed photo
-const GIFT_TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
-const ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 function generateGiftId(length = 8) {
   const bytes = new Uint8Array(length);
@@ -131,8 +125,6 @@ async function handleCreateGift(request, env, ctx) {
     '愿星光与温暖伴你度过美好的圣诞与新年！'
   );
   const sculptText = cleanText(form.get('sculptText'), 12, recipient || '2026');
-  const rawScenic = cleanText(form.get('scenicStyle'), 16, 'nebula');
-  const scenicStyle = normalizeScenicStyle(rawScenic);
   const rawTheme = cleanText(form.get('theme'), 16, 'aurora');
   const theme = VALID_THEMES.has(rawTheme) ? rawTheme : 'aurora';
   const particleColorA = cleanHexColor(form.get('particleColorA'), '#38f9d7');
@@ -162,6 +154,7 @@ async function handleCreateGift(request, env, ctx) {
 
   const giftId = generateGiftId(8);
   const uploadedPhotos = [];
+  let liveVideoCount = 0;
 
   for (let i = 0; i < rawFiles.length; i++) {
     const file = rawFiles[i];
@@ -189,10 +182,39 @@ async function handleCreateGift(request, env, ctx) {
       },
     });
 
-    uploadedPhotos.push({
+    let videoUrl = '';
+    const companionVideo = form.get(`video_${i}`);
+    if (companionVideo && typeof companionVideo === 'object' && 'size' in companionVideo && companionVideo.size > 0) {
+      if (companionVideo.size > MAX_VIDEO_BYTES) {
+        return Response.json(
+          { ok: false, error: `实况视频 #${i + 1} 超过 8 MB 大小限制，请裁剪为短视频后重试。` },
+          { status: 413 }
+        );
+      }
+      const vExt = ALLOWED_VIDEO_MIME.get(companionVideo.type);
+      if (vExt) {
+        const videoFilename = `v${i + 1}.${vExt}`;
+        const videoObjectKey = `gifts/${giftId}/${videoFilename}`;
+        await env.GIFTS_BUCKET.put(videoObjectKey, companionVideo.stream(), {
+          httpMetadata: {
+            contentType: companionVideo.type,
+            cacheControl: 'public, max-age=31536000, immutable',
+          },
+        });
+        videoUrl = `/api/photos/${giftId}/${videoFilename}`;
+        liveVideoCount += 1;
+      }
+    }
+
+    const entry = {
       url: `/api/photos/${giftId}/${filename}`,
       caption: captions[i] || '',
-    });
+    };
+    if (videoUrl) {
+      entry.videoUrl = videoUrl;
+      entry.isLive = true;
+    }
+    uploadedPhotos.push(entry);
   }
 
   const giftRecord = {
@@ -201,7 +223,6 @@ async function handleCreateGift(request, env, ctx) {
     sender,
     message,
     sculptText,
-    scenicStyle,
     theme,
     particleColorA,
     particleColorB,
@@ -217,7 +238,6 @@ async function handleCreateGift(request, env, ctx) {
     env.GIFTS_KV.put(rlKey, String(used + 1), { expirationTtl: 3600 }),
   ]);
 
-  // Update total gift metric asynchronously without delaying response
   ctx.waitUntil(
     (async () => {
       const raw = await env.GIFTS_KV.get('stats:gifts');
@@ -227,9 +247,9 @@ async function handleCreateGift(request, env, ctx) {
         JSON.stringify({
           message: 'gift_created',
           giftId,
-          scenicStyle,
           theme,
           photoCount: uploadedPhotos.length,
+          liveVideoCount,
         })
       );
     })()
@@ -262,27 +282,63 @@ async function handleGetGift(giftId, env) {
 }
 
 async function handleGetPhoto(giftId, filename, request, env) {
-  if (!/^[A-Za-z0-9]{6,16}$/.test(giftId) || !/^p[1-6]\.(jpg|webp|png)$/.test(filename)) {
+  if (!/^[A-Za-z0-9]{6,16}$/.test(giftId) || !MEDIA_FILENAME_RE.test(filename)) {
     return new Response('Not found', { status: 404 });
   }
 
   const objectKey = `gifts/${giftId}/${filename}`;
-  const object = await env.GIFTS_BUCKET.get(objectKey);
+  const hasRangeHeader = request.headers.has('Range') && !request.headers.has('If-Range');
+  const rangeOption = hasRangeHeader ? request.headers : undefined;
+
+  let object;
+  try {
+    object = await env.GIFTS_BUCKET.get(objectKey, rangeOption ? { range: rangeOption } : undefined);
+  } catch (error) {
+    if (error instanceof Error && error.message.endsWith('(10039)')) {
+      const head = await env.GIFTS_BUCKET.head(objectKey);
+      if (!head) return new Response('Media not found', { status: 404 });
+      return new Response('Range Not Satisfiable', {
+        status: 416,
+        headers: { 'Content-Range': `bytes */${head.size}` },
+      });
+    }
+    throw error;
+  }
+
   if (!object) {
-    return new Response('Photo not found', { status: 404 });
+    return new Response('Media not found', { status: 404 });
   }
 
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('ETag', object.httpEtag);
+  headers.set('Accept-Ranges', 'bytes');
   headers.set('Cache-Control', 'public, max-age=31536000, immutable');
 
-  if (request.headers.get('If-None-Match') === object.httpEtag) {
+  if (!hasRangeHeader && request.headers.get('If-None-Match') === object.httpEtag) {
     return new Response(null, { status: 304, headers });
   }
 
-  // Stream R2 body directly without buffering into Worker memory
-  return new Response(object.body, { headers });
+  let status = 200;
+  const range = object.range;
+  if (
+    hasRangeHeader &&
+    range &&
+    'offset' in range &&
+    typeof range.offset === 'number' &&
+    typeof range.length === 'number'
+  ) {
+    headers.set(
+      'Content-Range',
+      `bytes ${range.offset}-${range.offset + range.length - 1}/${object.size}`
+    );
+    headers.set('Content-Length', String(range.length));
+    status = 206;
+  } else {
+    headers.set('Content-Length', String(object.size));
+  }
+
+  return new Response(object.body, { status, headers });
 }
 
 export default {
@@ -312,9 +368,11 @@ export default {
         return await handleGetGift(giftMatch[1], env);
       }
 
-      const photoMatch = pathname.match(/^\/api\/photos\/([A-Za-z0-9]{6,16})\/(p[1-6]\.(?:jpg|webp|png))$/);
-      if (photoMatch && request.method === 'GET') {
-        return await handleGetPhoto(photoMatch[1], photoMatch[2], request, env);
+      const mediaMatch = pathname.match(
+        /^\/api\/photos\/([A-Za-z0-9]{6,16})\/((?:p[1-6]\.(?:jpg|webp|png))|(?:v[1-6]\.(?:mp4|mov|webm)))$/
+      );
+      if (mediaMatch && request.method === 'GET') {
+        return await handleGetPhoto(mediaMatch[1], mediaMatch[2], request, env);
       }
 
       return Response.json({ ok: false, error: 'API route not found' }, { status: 404 });

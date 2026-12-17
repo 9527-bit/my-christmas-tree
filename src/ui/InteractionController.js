@@ -220,9 +220,9 @@ export class InteractionController {
       } else if (key === 's') {
         e.preventDefault();
         this.actions.toggleConsole();
-      } else if (key === 'v') {
+      } else if (key === 'c' || key === 'v') {
         e.preventDefault();
-        this.actions.cycleScenicStyle();
+        this.actions.cycleColorPreset();
       } else if (key === 'g') {
         e.preventDefault();
         this.actions.openGiftModal();

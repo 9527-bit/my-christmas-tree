@@ -1,9 +1,263 @@
 /**
- * Client-Side Image Downsampling & High-Resolution Greeting Poster Exporter
- * - Downsamples large 12MP+ mobile photos via `createImageBitmap` before GPU texture upload
- *   or Cloudflare R2 upload (cuts VRAM & network payload by ~90%).
- * - Renders & downloads a luxury framed Christmas greeting card PNG from the live 3D scene.
+ * Client-Side Image Downsampling, Universal Live Photo / Motion Photo Parser
+ * & High-Resolution Greeting Poster Exporter
+ *
+ * Supports 3 Live Photo (`实况照片`) formats automatically:
+ * 1) Android Motion Photos (Xiaomi / Huawei / OPPO / vivo / Samsung / Pixel single `.jpg` with embedded MP4 trailer)
+ * 2) Paired Apple Live Photos (`IMG_1234.JPG` + `IMG_1234.MOV` selected together from Mac / Files / folder)
+ * 3) Direct short video clips (`.mov` / `.mp4` / `.webm`, including iOS Photos "Save as Video" Live Photos)
  */
+
+const VALID_MP4_BRANDS = new Set([
+  'mp41',
+  'mp42',
+  'isom',
+  'iso2',
+  'iso4',
+  'iso5',
+  'avc1',
+  'hvc1',
+  'qt  ',
+  'M4V ',
+  'MSNV',
+  '3gp4',
+  '3gp5',
+]);
+
+const MAX_LIVE_VIDEO_BYTES = 8 * 1024 * 1024; // 8 MB cloud upload cap per Live Photo video
+
+function getFileStem(filename = '') {
+  return filename.replace(/\.[^.]+$/, '');
+}
+
+function isImageCandidate(file) {
+  if (!file) return false;
+  if (file.type?.startsWith('image/')) return true;
+  return /\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(file.name || '');
+}
+
+function isVideoCandidate(file) {
+  if (!file) return false;
+  if (file.type?.startsWith('video/')) return true;
+  return /\.(mov|mp4|m4v|webm)$/i.test(file.name || '');
+}
+
+function inferVideoMime(file) {
+  if (file.type && file.type.startsWith('video/')) {
+    if (file.type === 'video/x-m4v') return 'video/mp4';
+    return file.type;
+  }
+  const lower = (file.name || '').toLowerCase();
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  return 'video/mp4';
+}
+
+/**
+ * Scans a JPEG file's binary bytes for an embedded Android Motion Photo MP4 stream.
+ * Returns a sliced `Blob` (`video/mp4`) if found, or `null` if it's a normal static JPEG.
+ */
+export async function extractEmbeddedMotionVideo(file) {
+  if (!file || file.size < 32 * 1024 || file.size > 35 * 1024 * 1024) return null;
+  const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name || '');
+  if (!isJpeg) return null;
+
+  try {
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    // Verify JPEG SOI marker (0xFF 0xD8) so we never mistake an HEIC header's `ftyp` at byte 4
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+
+    // Embedded Motion Photo MP4 sits after the primary JPEG payload (start scanning after 4 KB)
+    const limit = bytes.length - 16;
+    for (let i = 4096; i < limit; i++) {
+      // Match ASCII 'ftyp' (0x66 0x74 0x79 0x70)
+      if (
+        bytes[i] === 0x66 &&
+        bytes[i + 1] === 0x74 &&
+        bytes[i + 2] === 0x79 &&
+        bytes[i + 3] === 0x70
+      ) {
+        const boxStart = i - 4;
+        const boxSize =
+          ((bytes[boxStart] << 24) >>> 0) +
+          (bytes[boxStart + 1] << 16) +
+          (bytes[boxStart + 2] << 8) +
+          bytes[boxStart + 3];
+        if (boxSize < 16 || boxSize > 128) continue;
+
+        const brand = String.fromCharCode(
+          bytes[i + 4],
+          bytes[i + 5],
+          bytes[i + 6],
+          bytes[i + 7]
+        );
+        if (!VALID_MP4_BRANDS.has(brand)) continue;
+
+        const mp4Length = bytes.length - boxStart;
+        if (mp4Length < 8 * 1024) continue;
+        return file.slice(boxStart, file.size, 'video/mp4');
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Extracts a downsampled 1024px JPEG cover frame & dimensions from a video Blob/File
+ */
+export async function extractVideoCoverFrame(videoBlob, { maxDim = 1024, quality = 0.84 } = {}) {
+  const objectUrl = URL.createObjectURL(videoBlob);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = objectUrl;
+
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Video metadata timeout')), 6000);
+      video.onloadeddata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Unplayable video'));
+      };
+    });
+
+    // Seek slightly past 0.0s (e.g. 0.08s) to avoid dark fade-in frames if possible
+    if (Number.isFinite(video.duration) && video.duration > 0.15) {
+      video.currentTime = 0.08;
+      await new Promise((resolve) => {
+        const t = setTimeout(resolve, 400);
+        video.onseeked = () => {
+          clearTimeout(t);
+          resolve();
+        };
+      });
+    }
+
+    const vw = video.videoWidth || 720;
+    const vh = video.videoHeight || 960;
+    const scale = Math.min(1, maxDim / Math.max(vw, vh, 1));
+    const targetW = Math.max(1, Math.round(vw * scale));
+    const targetH = Math.max(1, Math.round(vh * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, targetW, targetH);
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    return {
+      blob,
+      canvas,
+      width: targetW,
+      height: targetH,
+    };
+  } finally {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
+ * Parses a mixed selection of images, paired Live Photos (`.jpg + .mov`),
+ * Android Motion Photos (`.jpg` with embedded MP4), and standalone short videos (`.mov/.mp4`)
+ * into normalized gallery/gift items:
+ * `{ caption, coverBlob, coverCanvas, width, height, isLive, videoBlob, videoMime }`
+ */
+export async function parseMediaInputs(fileList, { maxItems = 24, maxDim = 1024, quality = 0.84 } = {}) {
+  const rawFiles = Array.from(fileList || []);
+  if (!rawFiles.length) return [];
+
+  const imagesByStem = new Map();
+  const videosByStem = new Map();
+  const orderedStems = [];
+
+  for (const file of rawFiles) {
+    const isImg = isImageCandidate(file);
+    const isVid = !isImg && isVideoCandidate(file);
+    if (!isImg && !isVid) continue;
+
+    const rawStem = getFileStem(file.name || 'memory');
+    const key = rawStem.trim().toLowerCase();
+    if (!imagesByStem.has(key) && !videosByStem.has(key)) {
+      orderedStems.push({ key, cleanName: rawStem.replace(/[_-]+/g, ' ').trim().slice(0, 22) });
+    }
+    if (isImg && !imagesByStem.has(key)) imagesByStem.set(key, file);
+    if (isVid && !videosByStem.has(key)) videosByStem.set(key, file);
+  }
+
+  const results = [];
+  for (const { key, cleanName } of orderedStems) {
+    if (results.length >= maxItems) break;
+
+    const imgFile = imagesByStem.get(key) || null;
+    const vidFile = videosByStem.get(key) || null;
+
+    try {
+      if (imgFile && vidFile) {
+        // 1) Paired Apple / Mac Live Photo (e.g. IMG_001.JPG + IMG_001.MOV)
+        const cover = await compressImageFile(imgFile, { maxDim, quality });
+        const usableVid = vidFile.size <= MAX_LIVE_VIDEO_BYTES ? vidFile : vidFile;
+        results.push({
+          caption: cleanName,
+          coverBlob: cover.blob,
+          coverCanvas: cover.canvas,
+          width: cover.width,
+          height: cover.height,
+          isLive: true,
+          videoBlob: usableVid,
+          videoMime: inferVideoMime(vidFile),
+          cloudVideoEligible: vidFile.size <= MAX_LIVE_VIDEO_BYTES,
+        });
+      } else if (imgFile) {
+        // 2) Single image — check for Android embedded Motion Photo MP4 first!
+        const [cover, embeddedVideo] = await Promise.all([
+          compressImageFile(imgFile, { maxDim, quality }),
+          extractEmbeddedMotionVideo(imgFile),
+        ]);
+        results.push({
+          caption: cleanName,
+          coverBlob: cover.blob,
+          coverCanvas: cover.canvas,
+          width: cover.width,
+          height: cover.height,
+          isLive: Boolean(embeddedVideo),
+          videoBlob: embeddedVideo,
+          videoMime: embeddedVideo ? 'video/mp4' : '',
+          cloudVideoEligible: Boolean(embeddedVideo && embeddedVideo.size <= MAX_LIVE_VIDEO_BYTES),
+        });
+      } else if (vidFile) {
+        // 3) Standalone short video / iOS Live Photo "Saved as Video" (.mov / .mp4)
+        const cover = await extractVideoCoverFrame(vidFile, { maxDim, quality });
+        results.push({
+          caption: cleanName,
+          coverBlob: cover.blob,
+          coverCanvas: cover.canvas,
+          width: cover.width,
+          height: cover.height,
+          isLive: true,
+          videoBlob: vidFile,
+          videoMime: inferVideoMime(vidFile),
+          cloudVideoEligible: vidFile.size <= MAX_LIVE_VIDEO_BYTES,
+        });
+      }
+    } catch {
+      // Gracefully skip unreadable/corrupt media files
+    }
+  }
+
+  return results;
+}
 
 export async function compressImageFile(file, options = {}) {
   const maxDim = options.maxDim ?? 1024;
@@ -25,7 +279,6 @@ export async function compressImageFile(file, options = {}) {
   let tempUrl = null;
 
   if (!source) {
-    // Fallback for older browsers or exotic image formats
     tempUrl = URL.createObjectURL(file);
     source = await new Promise((resolve, reject) => {
       const img = new Image();
@@ -65,7 +318,6 @@ export async function compressImageFile(file, options = {}) {
  * Capture the live 3D WebGL frame and composite a luxury holiday poster card for download
  */
 export function exportHolidayPoster({ sceneManager, titleText, subtitleText, accentHex = '#e2bf65' }) {
-  // Force a synchronous render immediately prior to reading the WebGL drawing buffer
   sceneManager.render();
   const glCanvas = sceneManager.renderer.domElement;
 
@@ -76,10 +328,8 @@ export function exportHolidayPoster({ sceneManager, titleText, subtitleText, acc
   poster.height = h;
   const ctx = poster.getContext('2d');
 
-  // 1. Base 3D render
   ctx.drawImage(glCanvas, 0, 0, w, h);
 
-  // 1b. Scenic radial film/stage vignette matching active Set Design
   const vig = sceneManager.vignetteStrength ?? 0.34;
   if (vig > 0.02) {
     const rad = ctx.createRadialGradient(
@@ -96,7 +346,6 @@ export function exportHolidayPoster({ sceneManager, titleText, subtitleText, acc
     ctx.fillRect(0, 0, w, h);
   }
 
-  // 2. Subtle top & bottom vignette for legible gold typography
   const topGrad = ctx.createLinearGradient(0, 0, 0, h * 0.22);
   topGrad.addColorStop(0, 'rgba(3, 7, 18, 0.72)');
   topGrad.addColorStop(1, 'rgba(3, 7, 18, 0)');
@@ -109,7 +358,6 @@ export function exportHolidayPoster({ sceneManager, titleText, subtitleText, acc
   ctx.fillStyle = botGrad;
   ctx.fillRect(0, h * 0.76, w, h * 0.24);
 
-  // 3. Hairline double luxury frame border
   const pad = Math.round(Math.min(w, h) * 0.032);
   ctx.strokeStyle = accentHex;
   ctx.globalAlpha = 0.65;
@@ -119,7 +367,6 @@ export function exportHolidayPoster({ sceneManager, titleText, subtitleText, acc
   ctx.strokeRect(pad + 8, pad + 8, w - (pad + 8) * 2, h - (pad + 8) * 2);
   ctx.globalAlpha = 1;
 
-  // 4. Header & custom holiday message
   const titleSize = Math.round(Math.min(w * 0.068, h * 0.062));
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff6dc';
@@ -140,7 +387,6 @@ export function exportHolidayPoster({ sceneManager, titleText, subtitleText, acc
   ctx.fillText('GRAND LUXURY EDITION · CHRISTMAS-TREE.19980715.XYZ', w / 2, h - pad - wmSize * 0.55);
   ctx.globalAlpha = 1;
 
-  // Trigger download
   poster.toBlob(
     (blob) => {
       if (!blob) return;

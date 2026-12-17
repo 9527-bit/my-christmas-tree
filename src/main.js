@@ -1,22 +1,13 @@
 /**
- * Grand Luxury Tree 3.0 — Main Application Entry & Orchestrator
+ * Grand Luxury Tree 4.1 — Pure Luminous Particle Edition Main Orchestrator
  */
 
 import * as THREE from 'three';
-import {
-  CONFIG,
-  PARTICLE_COLOR_PRESETS,
-  SCENIC_ORDER,
-  SCENIC_PRESETS,
-  THEMES,
-  createInitialState,
-  normalizeScenicId,
-} from './config.js';
+import { CONFIG, PARTICLE_COLOR_PRESETS, THEMES, createInitialState } from './config.js';
 import { initModernWebPolyfills } from './utils/polyfills.js';
 import { clampDt, damp, generateTextPositions } from './utils/math.js';
 import { exportHolidayPoster } from './utils/image.js';
 import { SceneManager } from './engine/SceneManager.js';
-import { TreeInstances } from './engine/TreeInstances.js';
 import { ShaderEffects } from './engine/ShaderEffects.js';
 import { PhotoGallery } from './engine/PhotoGallery.js';
 import { AudioSystem } from './systems/AudioSystem.js';
@@ -30,7 +21,6 @@ initModernWebPolyfills();
 const state = createInitialState();
 const container = document.getElementById('canvas-container');
 const sceneManager = new SceneManager(container);
-const treeInstances = new TreeInstances(sceneManager.mainGroup);
 const shaderEffects = new ShaderEffects(sceneManager.scene, sceneManager.mainGroup);
 const photoGallery = new PhotoGallery(sceneManager.mainGroup);
 const audioSystem = new AudioSystem();
@@ -45,11 +35,6 @@ function getSculptBuffers(text) {
   if (textCache.has(key)) return textCache.get(key);
 
   const bundle = {
-    tree: generateTextPositions(key, treeInstances.totalCount, {
-      maxWidth: 25,
-      maxHeight: 13.5,
-      depth: 2.0,
-    }),
     dust: generateTextPositions(key, CONFIG.counts.dust, {
       maxWidth: 26,
       maxHeight: 14,
@@ -69,8 +54,7 @@ function getSculptBuffers(text) {
 }
 
 function applySculptText(text) {
-  const { tree, dust, nebula } = getSculptBuffers(text);
-  treeInstances.setTextTargetPositions(tree);
+  const { dust, nebula } = getSculptBuffers(text);
   shaderEffects.setTextTargetPositions(dust, nebula);
 }
 
@@ -78,6 +62,7 @@ applySculptText(state.customText);
 
 let firstAudioTriggered = false;
 let hasLitUpThisSession = false;
+let currentColorPresetIdx = 0;
 let consoleUI;
 let gestureSystem;
 
@@ -138,14 +123,18 @@ const actions = {
   focusPhoto(index) {
     const count = photoGallery.getCount();
     if (count === 0) {
-      consoleUI.showToast('请先从右上角 + 菜单添加照片');
+      consoleUI.showToast('请先从右上角 + 菜单添加照片或实况');
       return;
     }
     state.focusIndex = ((index % count) + count) % count;
     state.mode = 'FOCUS';
     consoleUI.syncModeButtons('FOCUS');
+    photoGallery.notifyFocus(state.focusIndex);
     const caption = photoGallery.getCaptionAt(state.focusIndex);
-    if (caption) {
+    const isLive = photoGallery.isLiveAt(state.focusIndex);
+    if (isLive) {
+      consoleUI.showToast(caption ? `◉ 实况照片 · ${caption}` : '◉ 实况照片动态回放中', 2000);
+    } else if (caption) {
       consoleUI.showToast(`📷 ${caption}`, 1800);
     }
   },
@@ -170,61 +159,7 @@ const actions = {
     actions.focusPhoto(base);
   },
 
-  setScenicStyle(scenicId, { preserveTheme = false, preserveColors = false, silent = false, immediate = false } = {}) {
-    const normalizedId = normalizeScenicId(scenicId);
-    const preset = SCENIC_PRESETS[normalizedId];
-    if (!preset) return;
-
-    state.scenicStyle = preset.id;
-    state.settings.bloomStrength = preset.lighting.bloomStrength;
-    state.settings.ribbonGlow = preset.shaders.ribbonGlow;
-    state.settings.snowDensity = preset.shaders.snowDensity;
-    state.settings.audioReactivity = preset.shaders.audioReactivity;
-
-    if (!preserveTheme && THEMES[preset.defaultTheme]) {
-      state.theme = preset.defaultTheme;
-    }
-
-    if (!preserveColors && !state.particleColors.customLocked && preset.defaultParticleColors) {
-      state.particleColors.colorA = preset.defaultParticleColors.colorA;
-      state.particleColors.colorB = preset.defaultParticleColors.colorB;
-      state.particleColors.rainbow = Boolean(preset.defaultParticleColors.rainbow);
-    }
-
-    sceneManager.applyScenicPreset(preset.id, immediate);
-    sceneManager.applyTheme(state.theme);
-    sceneManager.applyParticleColors(state.particleColors);
-    treeInstances.applyScenicPreset(preset.id, immediate);
-    treeInstances.applyTheme(state.theme);
-    treeInstances.applyParticleColors(state.particleColors);
-    shaderEffects.applyScenicPreset(preset.id, immediate);
-    shaderEffects.applyTheme(state.theme);
-    shaderEffects.applyParticleColors(state.particleColors);
-    photoGallery.applyScenicPreset(preset.id);
-    photoGallery.applyTheme(state.theme);
-
-    const activeParticles =
-      preset.id === 'nebula'
-        ? CONFIG.counts.nebulaCore + CONFIG.counts.dust + CONFIG.counts.snow
-        : treeInstances.totalCount + CONFIG.counts.fairyLights + CONFIG.counts.dust + CONFIG.counts.snow;
-    consoleUI?.setStaticParticleCount(activeParticles);
-    consoleUI?.syncScenicButtons(preset.id);
-    consoleUI?.syncThemeButtons(state.theme);
-    consoleUI?.syncParticleColorControls();
-    consoleUI?.syncSlidersFromState();
-
-    if (!silent) {
-      consoleUI?.showToast(`${preset.icon} 创意树体：${preset.label}`);
-    }
-  },
-
-  cycleScenicStyle() {
-    const idx = SCENIC_ORDER.indexOf(state.scenicStyle);
-    const nextId = SCENIC_ORDER[(idx + 1) % SCENIC_ORDER.length];
-    actions.setScenicStyle(nextId);
-  },
-
-  setParticleColors({ colorA, colorB, rainbow, lockCustom = true, silent = false, label = '' } = {}) {
+  setParticleColors({ colorA, colorB, rainbow, silent = false, label = '' } = {}) {
     if (typeof colorA === 'string' && /^#[0-9a-fA-F]{6}$/.test(colorA)) {
       state.particleColors.colorA = colorA.toLowerCase();
     }
@@ -234,10 +169,8 @@ const actions = {
     if (typeof rainbow === 'boolean') {
       state.particleColors.rainbow = rainbow;
     }
-    state.particleColors.customLocked = lockCustom;
 
     sceneManager.applyParticleColors(state.particleColors);
-    treeInstances.applyParticleColors(state.particleColors);
     shaderEffects.applyParticleColors(state.particleColors);
     consoleUI?.syncParticleColorControls();
 
@@ -247,16 +180,22 @@ const actions = {
   },
 
   applyColorPreset(presetId) {
-    const found = PARTICLE_COLOR_PRESETS.find((p) => p.id === presetId);
-    if (!found) return;
+    const idx = PARTICLE_COLOR_PRESETS.findIndex((p) => p.id === presetId);
+    if (idx < 0) return;
+    currentColorPresetIdx = idx;
+    const found = PARTICLE_COLOR_PRESETS[idx];
     actions.setParticleColors({
       colorA: found.colorA,
       colorB: found.colorB,
       rainbow: found.rainbow,
-      lockCustom: true,
       silent: false,
       label: found.label,
     });
+  },
+
+  cycleColorPreset() {
+    currentColorPresetIdx = (currentColorPresetIdx + 1) % PARTICLE_COLOR_PRESETS.length;
+    actions.applyColorPreset(PARTICLE_COLOR_PRESETS[currentColorPresetIdx].id);
   },
 
   setTheme(themeId, silent = false) {
@@ -264,13 +203,12 @@ const actions = {
     state.theme = themeId;
     sceneManager.applyTheme(themeId);
     sceneManager.applyParticleColors(state.particleColors);
-    treeInstances.applyTheme(themeId);
     shaderEffects.applyTheme(themeId);
     shaderEffects.applyParticleColors(state.particleColors);
     photoGallery.applyTheme(themeId);
-    consoleUI.syncThemeButtons(themeId);
+    consoleUI?.syncThemeButtons(themeId);
     if (!silent) {
-      consoleUI.showToast(`环境天幕配色：${THEMES[themeId].label}`);
+      consoleUI?.showToast(`夜幕背景氛围：${THEMES[themeId].label}`);
     }
   },
 
@@ -284,7 +222,6 @@ const actions = {
       sender,
       message,
       sculptText,
-      scenicStyle: state.scenicStyle,
       theme: state.theme,
       particleColorA: state.particleColors.colorA,
       particleColorB: state.particleColors.colorB,
@@ -294,7 +231,7 @@ const actions = {
   },
 
   savePoster() {
-    const theme = THEMES[state.theme] ?? THEMES.champagne;
+    const theme = THEMES[state.theme] ?? THEMES.aurora;
     const gift = state.gift.data;
     const titleText = gift?.recipient ? `MERRY CHRISTMAS, ${gift.recipient.toUpperCase()}` : 'MERRY CHRISTMAS';
     const subtitleText = gift?.message || `3D Starlight Wishes · ${state.customText}`;
@@ -317,8 +254,15 @@ const actions = {
     audioSystem.togglePlay();
   },
 
+  selectAudioTrack(trackMode) {
+    firstAudioTriggered = true;
+    state.audioMode = trackMode;
+    audioSystem.setTrackMode(trackMode, true);
+  },
+
   uploadMusic(file) {
     firstAudioTriggered = true;
+    state.audioMode = 'custom';
     audioSystem.loadCustomFile(file);
   },
 
@@ -346,20 +290,44 @@ const actions = {
   },
 
   resetDefaults() {
+    state.settings.particleScale = CONFIG.defaults.particleScale;
+    state.settings.bloomStrength = CONFIG.defaults.bloomStrength;
     state.settings.autoSpinSpeed = CONFIG.defaults.autoSpinSpeed;
+    state.settings.snowDensity = CONFIG.defaults.snowDensity;
+    state.settings.ribbonGlow = CONFIG.defaults.ribbonGlow;
+    state.settings.audioReactivity = CONFIG.defaults.audioReactivity;
     state.customText = CONFIG.defaults.customText;
     state.cameraZoomOffset = 0;
-    state.particleColors.customLocked = false;
-    actions.setScenicStyle(CONFIG.defaults.scenicStyle, { silent: true });
+    currentColorPresetIdx = 0;
+
+    actions.setTheme(CONFIG.defaults.theme, true);
+    actions.setParticleColors({
+      colorA: CONFIG.defaults.particleColorA,
+      colorB: CONFIG.defaults.particleColorB,
+      rainbow: CONFIG.defaults.particleRainbow,
+      silent: true,
+    });
     actions.setMode('TREE');
   },
 };
 
 consoleUI = new ConsoleUI({ state, actions });
-actions.setScenicStyle(state.scenicStyle, { immediate: true, silent: true });
+consoleUI.setStaticParticleCount(
+  CONFIG.counts.nebulaCore + CONFIG.counts.heroSparks + CONFIG.counts.dust + CONFIG.counts.snow
+);
+actions.setTheme(state.theme, true);
+actions.setParticleColors({
+  colorA: state.particleColors.colorA,
+  colorB: state.particleColors.colorB,
+  rainbow: state.particleColors.rainbow,
+  silent: true,
+});
 
 photoGallery.onCountChange = (count) => consoleUI.updatePhotoCount(count);
-audioSystem.onStateChange = (info) => consoleUI.updateMusicState(info);
+audioSystem.onStateChange = (info) => {
+  if (info.mode) state.audioMode = info.mode;
+  consoleUI.updateMusicState(info);
+};
 
 gestureSystem = new GestureSystem({
   wrapperEl: document.getElementById('webcam-wrapper'),
@@ -411,31 +379,19 @@ motionMedia?.addEventListener?.('change', (e) => {
 
   if (incomingGift) {
     state.gift.data = incomingGift;
-    const targetScenic = normalizeScenicId(incomingGift.scenicStyle);
-    const hasCustomGiftColors = Boolean(
-      incomingGift.particleColorA || incomingGift.particleColorB || incomingGift.particleRainbow
-    );
-
-    actions.setScenicStyle(targetScenic, {
-      preserveTheme: Boolean(incomingGift.theme && THEMES[incomingGift.theme]),
-      preserveColors: hasCustomGiftColors,
-      silent: true,
-      immediate: true,
-    });
-
     if (incomingGift.theme && THEMES[incomingGift.theme]) {
       actions.setTheme(incomingGift.theme, true);
     }
 
-    if (hasCustomGiftColors) {
+    if (incomingGift.particleColorA || incomingGift.particleColorB || incomingGift.particleRainbow) {
       actions.setParticleColors({
         colorA: incomingGift.particleColorA || state.particleColors.colorA,
         colorB: incomingGift.particleColorB || state.particleColors.colorB,
         rainbow: Boolean(incomingGift.particleRainbow),
-        lockCustom: true,
         silent: true,
       });
     }
+
     if (incomingGift.sculptText) {
       state.customText = incomingGift.sculptText;
       applySculptText(incomingGift.sculptText);
@@ -443,15 +399,12 @@ motionMedia?.addEventListener?.('change', (e) => {
     }
     photoGallery.loadGiftPhotos(incomingGift.photos);
 
-    // Present ceremonial gift unwrap card
     consoleUI.showGiftUnwrapScreen(incomingGift, () => {
       firstAudioTriggered = true;
       audioSystem.play();
       actions.triggerLightUp(false);
-      treeInstances.triggerUnwrapBurst();
-      shaderEffects.triggerVortexImpulse(1.3);
+      shaderEffects.triggerUnwrapBurst();
 
-      // Reveal their custom 3D sculpted word after a dramatic 2.4s tree entrance
       if (incomingGift.sculptText) {
         setTimeout(() => {
           if (state.mode === 'TREE') {
@@ -515,16 +468,7 @@ function animate() {
   sceneManager.mainGroup.rotation.y = state.rotation.y;
   sceneManager.mainGroup.rotation.x = state.rotation.x;
 
-  treeInstances.update(
-    dt,
-    state.mode,
-    audioEnergy,
-    state.settings.audioReactivity,
-    elapsedTime,
-    sceneManager.camera,
-    state.reducedMotion
-  );
-  shaderEffects.update(dt, state, audioEnergy, elapsedTime);
+  shaderEffects.update(dt, state, audioEnergy, elapsedTime, sceneManager.camera);
   photoGallery.update(dt, state, sceneManager.camera);
   sceneManager.update(dt, state, audioEnergy, elapsedTime);
 

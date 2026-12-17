@@ -4,12 +4,8 @@
  * - Automatically falls back to stateless URL-encoded `?card=...` links if running on static-only dev servers
  */
 
-import { CONFIG, normalizeScenicId } from '../config.js';
-import { compressImageFile } from '../utils/image.js';
-
-function cleanHex(val) {
-  return typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim()) ? val.trim().toLowerCase() : '';
-}
+import { CONFIG } from '../config.js';
+import { parseMediaInputs } from '../utils/image.js';
 
 function encodeBase64UrlJson(obj) {
   const bytes = new TextEncoder().encode(JSON.stringify(obj));
@@ -24,6 +20,10 @@ function decodeBase64UrlJson(str) {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function cleanHex(val) {
+  return typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim()) ? val.trim().toLowerCase() : '';
 }
 
 export class GiftService {
@@ -60,7 +60,6 @@ export class GiftService {
           if (data.ok && data.gift) {
             return {
               ...data.gift,
-              scenicStyle: normalizeScenicId(data.gift.scenicStyle),
               particleColorA: cleanHex(data.gift.particleColorA),
               particleColorB: cleanHex(data.gift.particleColorB),
               particleRainbow: Boolean(data.gift.particleRainbow),
@@ -82,7 +81,6 @@ export class GiftService {
             sender: String(parsed.sender || '').slice(0, 24),
             message: String(parsed.message || '').slice(0, 180),
             sculptText: String(parsed.sculptText || '2026').slice(0, 12),
-            scenicStyle: normalizeScenicId(String(parsed.scenicStyle || CONFIG.defaults.scenicStyle)),
             theme: String(parsed.theme || CONFIG.defaults.theme),
             particleColorA: cleanHex(parsed.particleColorA),
             particleColorB: cleanHex(parsed.particleColorB),
@@ -103,40 +101,49 @@ export class GiftService {
     sender,
     message,
     sculptText,
-    scenicStyle = CONFIG.defaults.scenicStyle,
     theme = CONFIG.defaults.theme,
     particleColorA = CONFIG.defaults.particleColorA,
     particleColorB = CONFIG.defaults.particleColorB,
     particleRainbow = false,
     files = [],
   }) {
-    const selectedFiles = Array.from(files)
-      .filter((f) => f.type.startsWith('image/'))
-      .slice(0, 6);
+    const parsedItems = await parseMediaInputs(files, {
+      maxItems: 6,
+      maxDim: 1024,
+      quality: 0.82,
+    });
 
-    const normalizedScenic = normalizeScenicId(scenicStyle);
     const form = new FormData();
     form.append('recipient', recipient);
     form.append('sender', sender);
     form.append('message', message);
     form.append('sculptText', sculptText);
-    form.append('scenicStyle', normalizedScenic);
     form.append('theme', theme);
     form.append('particleColorA', particleColorA);
     form.append('particleColorB', particleColorB);
     form.append('particleRainbow', String(Boolean(particleRainbow)));
 
     const captions = [];
-    for (let i = 0; i < selectedFiles.length; i++) {
-      const file = selectedFiles[i];
-      const { blob } = await compressImageFile(file, {
-        maxDim: 1024,
-        quality: 0.82,
-        mimeType: 'image/jpeg',
-      });
+    let liveCount = 0;
+    for (let i = 0; i < parsedItems.length; i++) {
+      const entry = parsedItems[i];
       const caption = recipient ? `${recipient} · #${i + 1}` : `圣诞记忆 #${i + 1}`;
       captions.push(caption);
-      form.append('photos', blob, `photo-${i + 1}.jpg`);
+      form.append('photos', entry.coverBlob, `photo-${i + 1}.jpg`);
+
+      if (entry.isLive && entry.videoBlob && entry.cloudVideoEligible) {
+        const vExt =
+          entry.videoMime === 'video/quicktime'
+            ? 'mov'
+            : entry.videoMime === 'video/webm'
+              ? 'webm'
+              : 'mp4';
+        const videoFile = new File([entry.videoBlob], `live-${i + 1}.${vExt}`, {
+          type: entry.videoMime || 'video/mp4',
+        });
+        form.append(`video_${i}`, videoFile);
+        liveCount += 1;
+      }
     }
     form.append('captions', JSON.stringify(captions));
 
@@ -150,7 +157,13 @@ export class GiftService {
         const data = await res.json();
         if (data.ok && data.id) {
           const shareUrl = `${window.location.origin}${window.location.pathname}?g=${encodeURIComponent(data.id)}`;
-          return { ok: true, url: shareUrl, cloudBacked: true, photoCount: selectedFiles.length };
+          return {
+            ok: true,
+            url: shareUrl,
+            cloudBacked: true,
+            photoCount: parsedItems.length,
+            liveCount,
+          };
         }
       } else {
         const errJson = await res.json().catch(() => null);
@@ -162,13 +175,11 @@ export class GiftService {
       // Fall through to stateless URL fallback when running locally without Worker runtime
     }
 
-    // Stateless URL fallback (for local python http.server or static-only hosts)
     const fallbackPayload = {
       recipient,
       sender,
       message,
       sculptText,
-      scenicStyle: normalizedScenic,
       theme,
       particleColorA,
       particleColorB,
@@ -176,6 +187,6 @@ export class GiftService {
     };
     const encoded = encodeBase64UrlJson(fallbackPayload);
     const fallbackUrl = `${window.location.origin}${window.location.pathname}?card=${encoded}`;
-    return { ok: true, url: fallbackUrl, cloudBacked: false, photoCount: 0 };
+    return { ok: true, url: fallbackUrl, cloudBacked: false, photoCount: 0, liveCount: 0 };
   }
 }

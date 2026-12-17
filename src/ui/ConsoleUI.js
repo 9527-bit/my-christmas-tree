@@ -1,9 +1,9 @@
 /**
- * Luxury Studio Console (`S` Key Drawer), Gift Share Modal (`<dialog>`),
- * Ceremonial Gift Unwrap Card, Poster Export Trigger, Popover Menu & Live Telemetry
+ * Luxury Particle Studio Console (`S` Key Drawer), Quick Particle Color & Size Popover,
+ * Hi-Fi Dual-Engine Audio Track Switcher, Gift Share Modal (`<dialog>`) & Live Telemetry
  */
 
-import { PARTICLE_COLOR_PRESETS, SCENIC_PRESETS, THEMES, normalizeScenicId } from '../config.js';
+import { PARTICLE_COLOR_PRESETS, THEMES } from '../config.js';
 import { closeTopLayer, isPopoverVisible } from '../utils/polyfills.js';
 
 export class ConsoleUI {
@@ -22,20 +22,20 @@ export class ConsoleUI {
       posterBtn: document.getElementById('poster-btn'),
       lightUpPill: document.getElementById('lightup-pill'),
       lightUpCount: document.getElementById('lightup-count'),
-      scenicTriggerBtn: document.getElementById('scenic-trigger-btn'),
-      scenicPopover: document.getElementById('scenic-popover'),
-      scenicPillIcon: document.getElementById('scenic-pill-icon'),
-      scenicPillName: document.getElementById('scenic-pill-name'),
       colorTriggerBtn: document.getElementById('color-trigger-btn'),
       colorPopover: document.getElementById('color-popover'),
       colorPillSwatch: document.getElementById('color-pill-swatch'),
+      colorPillName: document.getElementById('color-pill-name'),
       modeButtons: Array.from(document.querySelectorAll('[data-mode]')),
-      scenicButtons: Array.from(document.querySelectorAll('[data-scenic]')),
       themeButtons: Array.from(document.querySelectorAll('[data-theme]')),
       colorPresetButtons: Array.from(document.querySelectorAll('[data-color-preset]')),
       colorInputs: Array.from(document.querySelectorAll('[data-particle-color]')),
       colorHexLabels: Array.from(document.querySelectorAll('[data-color-hex]')),
       rainbowToggles: Array.from(document.querySelectorAll('[data-particle-rainbow]')),
+      scaleSliders: Array.from(document.querySelectorAll('[data-particle-scale-slider]')),
+      scaleValues: Array.from(document.querySelectorAll('[data-particle-scale-val]')),
+      audioTrackButtons: Array.from(document.querySelectorAll('[data-audio-track]')),
+      drawerTrackStatus: document.getElementById('drawer-track-status'),
       gestureBtn: document.getElementById('gesture-btn'),
       musicBtn: document.getElementById('music-control-btn'),
       fileInput: document.getElementById('file-input'),
@@ -102,9 +102,9 @@ export class ConsoleUI {
     this.#bindGiftModal();
     this.syncSlidersFromState();
     this.syncModeButtons(state.mode);
-    this.syncScenicButtons(state.scenicStyle);
     this.syncThemeButtons(state.theme);
     this.syncParticleColorControls();
+    this.syncAudioTrackButtons(state.audioMode);
   }
 
   #bindOverlaySync() {
@@ -112,12 +112,6 @@ export class ConsoleUI {
       const open = e.newState === 'open';
       this.el.menuBtn?.setAttribute('aria-expanded', String(open));
       this.el.menuBtn?.classList.toggle('is-active', open);
-    });
-
-    this.el.scenicPopover?.addEventListener('toggle', (e) => {
-      const open = e.newState === 'open';
-      this.el.scenicTriggerBtn?.setAttribute('aria-expanded', String(open));
-      this.el.scenicTriggerBtn?.classList.toggle('is-active', open);
     });
 
     this.el.colorPopover?.addEventListener('toggle', (e) => {
@@ -153,15 +147,6 @@ export class ConsoleUI {
       });
     });
 
-    this.el.scenicButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.actions.setScenicStyle(btn.dataset.scenic);
-        if (window.innerWidth <= 580 && btn.closest('#scenic-popover')) {
-          closeTopLayer(this.el.scenicPopover);
-        }
-      });
-    });
-
     this.el.themeButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         this.actions.setTheme(btn.dataset.theme);
@@ -180,7 +165,6 @@ export class ConsoleUI {
         this.actions.setParticleColors({
           [key]: input.value,
           rainbow: false,
-          lockCustom: true,
           silent: true,
         });
       });
@@ -190,10 +174,30 @@ export class ConsoleUI {
       toggle.addEventListener('change', () => {
         this.actions.setParticleColors({
           rainbow: toggle.checked,
-          lockCustom: true,
           silent: false,
           label: toggle.checked ? '幻彩极光流' : '自定义双色渐变',
         });
+      });
+    });
+
+    this.el.scaleSliders.forEach((slider) => {
+      slider.addEventListener('input', () => {
+        const val = parseFloat(slider.value);
+        this.state.settings.particleScale = val;
+        this.el.scaleSliders.forEach((s) => {
+          if (s !== slider) s.value = String(val);
+        });
+        this.el.scaleValues.forEach((out) => {
+          out.textContent = `${val.toFixed(2)}×`;
+        });
+      });
+    });
+
+    this.el.audioTrackButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const trackMode = btn.dataset.audioTrack;
+        this.syncAudioTrackButtons(trackMode);
+        this.actions.selectAudioTrack(trackMode);
       });
     });
 
@@ -232,9 +236,15 @@ export class ConsoleUI {
     const handlePhotos = async (e) => {
       const files = e.target.files;
       closeTopLayer(this.el.menuPopover);
-      const count = await this.actions.addPhotoFiles(files);
-      if (count > 0) {
-        this.showToast(`已导入 ${count} 张优化照片`);
+      const res = await this.actions.addPhotoFiles(files);
+      const total = typeof res === 'number' ? res : res?.total || 0;
+      const liveCount = typeof res === 'object' ? res?.liveCount || 0 : 0;
+      if (total > 0) {
+        this.showToast(
+          liveCount > 0
+            ? `已导入 ${total} 张相框（含 ${liveCount} 张 ◉ 实况动态照片）`
+            : `已导入 ${total} 张优化照片`
+        );
       }
       e.target.value = '';
     };
@@ -277,7 +287,7 @@ export class ConsoleUI {
     this.el.resetBtn?.addEventListener('click', () => {
       this.actions.resetDefaults();
       this.syncSlidersFromState();
-      this.showToast('已恢复默认置景参数');
+      this.showToast('已恢复默认粒子与灯光参数');
     });
   }
 
@@ -285,18 +295,15 @@ export class ConsoleUI {
     const dialog = this.el.shareDialog;
     if (!dialog) return;
 
-    // Pre-fill current custom 3D word whenever dialog opens
     this.el.giftTriggerBtn?.addEventListener('click', () => {
       this.#prepareGiftForm();
       if (!dialog.open) dialog.showModal();
     });
 
-    // Reset returnValue on close (dialog best practice)
     dialog.addEventListener('close', () => {
       dialog.returnValue = '';
     });
 
-    // Route native Esc cancel through smooth top-layer exit helper
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
       closeTopLayer(dialog);
@@ -307,10 +314,15 @@ export class ConsoleUI {
     });
 
     this.el.giftPhotos?.addEventListener('change', () => {
-      const n = Math.min(6, this.el.giftPhotos.files?.length || 0);
+      const rawFiles = Array.from(this.el.giftPhotos.files || []);
+      const stems = new Set(rawFiles.map((f) => f.name.replace(/\.[^.]+$/, '').toLowerCase()));
+      const n = Math.min(6, stems.size);
+      const hasVid = rawFiles.some((f) => f.type.startsWith('video/') || /\.(mov|mp4|webm)$/i.test(f.name));
       if (this.el.giftPhotosHint) {
         this.el.giftPhotosHint.textContent =
-          n > 0 ? `已选 ${n} 张照片（自动压缩优化）` : '最多 6 张（选填）';
+          n > 0
+            ? `已选 ${n} 组相框${hasVid ? '（含实况动态）' : '（自动检测实况并压缩）'}`
+            : '最多 6 张 · 支持实况/短视频';
       }
     });
 
@@ -323,7 +335,7 @@ export class ConsoleUI {
       if (!url || !navigator.share) return;
       navigator
         .share({
-          title: to ? `送给 ${to} 的 3D 圣诞树礼物` : '3D 星光圣诞树礼物',
+          title: to ? `送给 ${to} 的 3D 粒子圣诞树礼物` : '3D 星光粒子圣诞树礼物',
           text: this.el.giftMessage?.value.trim() || '快来拆开你的专属 3D 圣诞树礼物！',
           url,
         })
@@ -359,10 +371,11 @@ export class ConsoleUI {
         if (res.ok && res.url) {
           if (this.el.shareUrlInput) this.el.shareUrlInput.value = res.url;
           if (this.el.shareResultBox) this.el.shareResultBox.hidden = false;
+          const mediaSummary = res.photoCount
+            ? `（含 ${res.photoCount} 张相框${res.liveCount ? ` · ${res.liveCount} 张 ◉ 实况` : ''}）`
+            : '';
           this.showToast(
-            res.cloudBacked
-              ? `礼物链接已就绪${res.photoCount ? `（含 ${res.photoCount} 张云端照片）` : ''}！`
-              : '专属分享链接已生成！'
+            res.cloudBacked ? `礼物链接已就绪${mediaSummary}！` : '专属分享链接已生成！'
           );
         } else {
           this.showToast(res.error || '无法生成礼物链接，请稍后重试');
@@ -418,7 +431,6 @@ export class ConsoleUI {
         overlay.hidden = true;
       }, 480);
 
-      // Keep a delicate floating wish pill visible on the main stage
       if (this.el.giftBanner && this.el.giftBannerText) {
         const prefix = gift.recipient ? `致 ${gift.recipient}：` : '';
         const suffix = gift.sender ? ` —— ${gift.sender}` : '';
@@ -459,7 +471,6 @@ export class ConsoleUI {
     document.body.classList.toggle('is-ui-hidden', hidden);
     if (hidden) {
       closeTopLayer(this.el.menuPopover);
-      closeTopLayer(this.el.scenicPopover);
       closeTopLayer(this.el.colorPopover);
       closeTopLayer(this.el.consoleDrawer);
     }
@@ -468,6 +479,13 @@ export class ConsoleUI {
 
   syncSlidersFromState() {
     const s = this.state.settings;
+    this.el.scaleSliders.forEach((slider) => {
+      slider.value = String(s.particleScale);
+    });
+    this.el.scaleValues.forEach((out) => {
+      out.textContent = `${s.particleScale.toFixed(2)}×`;
+    });
+
     if (this.el.bloomSlider) {
       this.el.bloomSlider.value = String(s.bloomStrength);
       this.el.bloomValue.textContent = s.bloomStrength.toFixed(2);
@@ -502,19 +520,6 @@ export class ConsoleUI {
     });
   }
 
-  syncScenicButtons(activeScenicId) {
-    const id = normalizeScenicId(activeScenicId);
-    const preset = SCENIC_PRESETS[id] ?? SCENIC_PRESETS.nebula;
-    if (this.el.scenicPillIcon) this.el.scenicPillIcon.textContent = preset.icon;
-    if (this.el.scenicPillName) this.el.scenicPillName.textContent = preset.label;
-
-    this.el.scenicButtons.forEach((btn) => {
-      const match = btn.dataset.scenic === preset.id;
-      btn.setAttribute('aria-pressed', String(match));
-      btn.classList.toggle('is-selected', match);
-    });
-  }
-
   syncParticleColorControls() {
     const { colorA, colorB, rainbow } = this.state.particleColors;
     const lowerA = colorA.toLowerCase();
@@ -542,6 +547,7 @@ export class ConsoleUI {
         : `linear-gradient(135deg, ${lowerA}, ${lowerB})`;
     }
 
+    let matchedLabel = rainbow ? '幻彩极光流' : '自定义双色';
     this.el.colorPresetButtons.forEach((btn) => {
       const preset = PARTICLE_COLOR_PRESETS.find((p) => p.id === btn.dataset.colorPreset);
       const match = Boolean(
@@ -552,13 +558,18 @@ export class ConsoleUI {
               preset.colorA.toLowerCase() === lowerA &&
               preset.colorB.toLowerCase() === lowerB)
       );
+      if (match && preset) matchedLabel = preset.label;
       btn.setAttribute('aria-pressed', String(match));
       btn.classList.toggle('is-selected', match);
     });
+
+    if (this.el.colorPillName) {
+      this.el.colorPillName.textContent = matchedLabel;
+    }
   }
 
   syncThemeButtons(activeTheme) {
-    const theme = THEMES[activeTheme] ?? THEMES.champagne;
+    const theme = THEMES[activeTheme] ?? THEMES.aurora;
     document.documentElement.style.setProperty('--accent', theme.uiAccent);
     document.documentElement.style.setProperty('--accent-strong', theme.uiAccentStrong);
 
@@ -569,17 +580,31 @@ export class ConsoleUI {
     });
   }
 
-  updateMusicState({ isPlaying, isLoading, statusText }) {
+  syncAudioTrackButtons(activeAudioMode) {
+    this.el.audioTrackButtons.forEach((btn) => {
+      const match = btn.dataset.audioTrack === activeAudioMode;
+      btn.setAttribute('aria-pressed', String(match));
+      btn.classList.toggle('is-selected', match);
+      btn.classList.toggle('is-track-selected', match);
+    });
+  }
+
+  updateMusicState({ isPlaying, isLoading, mode, trackName, statusText }) {
+    if (mode) this.syncAudioTrackButtons(mode);
     const btn = this.el.musicBtn;
-    if (!btn) return;
-    if (isLoading) {
-      btn.textContent = '⏳ 音频缓冲中...';
-    } else if (isPlaying) {
-      btn.textContent = '⏸ 暂停背景音乐';
-      btn.classList.add('is-playing');
-    } else {
-      btn.textContent = '▶ 播放背景音乐';
-      btn.classList.remove('is-playing');
+    if (btn) {
+      if (isLoading) {
+        btn.textContent = '⏳ 音频缓冲中...';
+      } else if (isPlaying) {
+        btn.textContent = '⏸ 暂停背景音乐';
+        btn.classList.add('is-playing');
+      } else {
+        btn.textContent = '▶ 播放背景音乐';
+        btn.classList.remove('is-playing');
+      }
+    }
+    if (this.el.drawerTrackStatus) {
+      this.el.drawerTrackStatus.textContent = isPlaying ? `播放中 · ${trackName}` : '已暂停';
     }
     if (statusText) this.showToast(statusText);
   }
